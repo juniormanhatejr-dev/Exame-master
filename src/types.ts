@@ -30,11 +30,13 @@ export interface UploadedFileMeta {
   uploadedAt: string;
 }
 
+export type UniversityCode = 'UEM' | 'UP' | 'UniZambeze' | 'UJC' | 'UniLúrio' | 'UniPúnguè' | 'UniRovuma' | 'ISRI';
+
 export interface Exam {
   id: string;
   title: string;
   university: string;
-  universityCode: 'UEM' | 'UP' | 'UniZambeze' | 'UJC' | 'UniLúrio' | 'ISRI';
+  universityCode: UniversityCode;
   subject: string;
   year: number;
   durationMinutes: number;
@@ -88,7 +90,7 @@ export interface VideoLesson {
   authorEmail?: string;
 }
 
-export type UserRole = 'student' | 'teacher';
+export type UserRole = 'student' | 'teacher' | 'admin' | 'visitor';
 
 export interface StudentProfile {
   role: 'student';
@@ -105,6 +107,8 @@ export interface StudentProfile {
   enrolledSubjects?: string[]; // Disciplinas em que o aluno está oficialmente inscrito para avaliação
 }
 
+export type TeacherAccountStatus = 'INVITED' | 'PENDING' | 'ACTIVE' | 'SUSPENDED' | 'REVOKED' | 'ativo' | 'pendente' | 'suspenso';
+
 export interface TeacherProfile {
   role: 'teacher';
   id: string;
@@ -116,9 +120,50 @@ export interface TeacherProfile {
   specialties: string[]; // e.g. ['Matemática', 'Física']
   academicBio?: string;
   nuitOrStaffId?: string;
+  status: TeacherAccountStatus;
+  invitedAt?: string;
+  invitedBy?: string;
+  activatedAt?: string;
+  suspendedAt?: string;
+  revokedAt?: string;
+  suspensionReason?: string;
 }
 
-export type UserAccount = StudentProfile | TeacherProfile;
+export interface TeacherInvitation {
+  id: string;
+  email: string;
+  fullName?: string;
+  institution: string;
+  specialties: string[];
+  token: string; // Token aleatório, seguro, temporário e de utilização única (ex: MZ-PROF-7A9B-2026)
+  status: 'INVITED' | 'PENDING' | 'USED' | 'EXPIRED' | 'REVOKED';
+  invitedByAdminEmail: string;
+  invitedByAdminName: string;
+  createdAt: string;
+  expiresAt: string;
+  usedAt?: string;
+  inviteLink: string;
+}
+
+export interface AdminProfile {
+  role: 'admin';
+  id: string;
+  name: string;
+  email: string;
+  phone?: string;
+  title?: string;
+  permissions: string[];
+}
+
+export interface VisitorProfile {
+  role: 'visitor';
+  id: string;
+  name: string;
+  email: string;
+  isGuest: true;
+}
+
+export type UserAccount = StudentProfile | TeacherProfile | AdminProfile | VisitorProfile;
 
 export interface UserTarget {
   name: string;
@@ -175,4 +220,74 @@ export interface AcademicContactMessage {
   senderRole: 'student' | 'teacher';
   message: string;
   timestamp: string;
+}
+
+// -------------------------------------------------------------
+// TURMAS DO PROFESSOR (MÓDULO 14)
+// -------------------------------------------------------------
+export interface ClassGroup {
+  id: string;
+  name: string;
+  code: string; // e.g. "UEM-MAT-25"
+  teacherId: string;
+  teacherName: string;
+  subject: string;
+  universityFocus: string;
+  studentCount: number;
+  description: string;
+  tasksCount: number;
+}
+
+// -------------------------------------------------------------
+// PLANO DE ESTUDOS PERSONALIZADO (MÓDULO 13)
+// -------------------------------------------------------------
+export interface StudyTask {
+  id: string;
+  day: string; // e.g. 'Segunda-feira'
+  subject: string;
+  topic: string;
+  durationMinutes: number;
+  completed: boolean;
+  priority: 'Alta' | 'Média' | 'Normal';
+}
+
+export interface StudyPlan {
+  id: string;
+  targetUniversity: string;
+  targetCourse: string;
+  examDate: string;
+  daysRemaining: number;
+  weeklyTargetHours: number;
+  tasks: StudyTask[];
+}
+
+// -------------------------------------------------------------
+// TUTOR INTELIGENTE / PASTOR IA (MÓDULO 11)
+// -------------------------------------------------------------
+export interface TutorMessage {
+  id: string;
+  sender: 'user' | 'tutor';
+  text: string;
+  topic?: string;
+  stepByStep?: string[];
+  formula?: string;
+  exampleQuestion?: string;
+  timestamp: string;
+}
+
+// -------------------------------------------------------------
+// AUDITORIA E LOGS DO SISTEMA (MÓDULO 19 / 22)
+// -------------------------------------------------------------
+export interface AuditLogEntry {
+  id: string;
+  timestamp: string;
+  action: string;
+  userEmail: string;
+  details: string;
+  status: 'SUCESSO' | 'AVISO' | 'SEGURANÇA';
+  adminResponsible?: string;
+  affectedUserEmail?: string;
+  operationType?: string;
+  previousStatus?: string;
+  newStatus?: string;
 }

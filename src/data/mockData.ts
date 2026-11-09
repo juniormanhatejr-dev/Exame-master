@@ -1,4 +1,21 @@
-import { Exam, StudyManual, VideoLesson, UserTarget, StudentProfile, TeacherProfile, ExamAttemptRecord, TeacherEvaluation, AcademicContactMessage } from '../types';
+import { 
+  Exam, 
+  StudyManual, 
+  VideoLesson, 
+  UserTarget, 
+  StudentProfile, 
+  TeacherProfile, 
+  TeacherInvitation,
+  AdminProfile,
+  VisitorProfile,
+  UserAccount,
+  ExamAttemptRecord, 
+  TeacherEvaluation, 
+  AcademicContactMessage,
+  ClassGroup,
+  StudyPlan,
+  AuditLogEntry
+} from '../types';
 
 export const initialStudentProfile: StudentProfile = {
   role: 'student',
@@ -55,7 +72,11 @@ export const initialTeacherProfile: TeacherProfile = {
   titleOrRank: 'Docente Universitário e Membro do Júri de Admissão',
   specialties: ['Matemática'],
   academicBio: 'Doutorado em Ensino de Ciências Exatas, com mais de 16 anos na elaboração, revisão e resolução das matrizes de exames de admissão da UEM e UP.',
-  nuitOrStaffId: '104882910'
+  nuitOrStaffId: '104882910',
+  status: 'ACTIVE',
+  invitedBy: 'admin@examemaster.co.mz',
+  invitedAt: '15/01/2026',
+  activatedAt: '16/01/2026'
 };
 
 export const secondTeacherProfile: TeacherProfile = {
@@ -66,9 +87,13 @@ export const secondTeacherProfile: TeacherProfile = {
   phone: '+258 84 555 4321',
   institution: 'Faculdade de Ciências Naturais - UP',
   titleOrRank: 'Professora Associada e Coordenadora de Exames',
-  specialties: ['Química'],
+  specialties: ['Química', 'Física'],
   academicBio: 'Especialista em Química Orgânica e Termodinâmica pela UP com 12 anos de assessoria a provas nacionais.',
-  nuitOrStaffId: '209384812'
+  nuitOrStaffId: '209384812',
+  status: 'ACTIVE',
+  invitedBy: 'admin@examemaster.co.mz',
+  invitedAt: '20/01/2026',
+  activatedAt: '21/01/2026'
 };
 
 export const thirdTeacherProfile: TeacherProfile = {
@@ -81,16 +106,71 @@ export const thirdTeacherProfile: TeacherProfile = {
   titleOrRank: 'Docente de Língua Portuguesa e Redação Argumentativa',
   specialties: ['Português'],
   academicBio: 'Especialista em Sintaxe e Interpretação Textual para provas de ingresso universitário em Moçambique.',
-  nuitOrStaffId: '304918274'
+  nuitOrStaffId: '304918274',
+  status: 'ACTIVE',
+  invitedBy: 'admin@examemaster.co.mz',
+  invitedAt: '02/02/2026',
+  activatedAt: '03/02/2026'
 };
 
-export const INITIAL_REGISTERED_ACCOUNTS: (StudentProfile | TeacherProfile)[] = [
+export const INITIAL_TEACHER_INVITATIONS: TeacherInvitation[] = [
+  {
+    id: 'inv-dr-patricio-langa',
+    email: 'dr.patricio.langa@uem.mz',
+    fullName: 'Dr. Patrício Langa',
+    institution: 'Faculdade de Letras e Ciências Sociais - UEM',
+    specialties: ['Português', 'História'],
+    token: 'MZ-PROF-LANGA-8821',
+    status: 'INVITED',
+    invitedByAdminEmail: 'admin@examemaster.co.mz',
+    invitedByAdminName: 'Eng. Rogério Nhantumbo',
+    createdAt: '08/11/2026 às 14:30',
+    expiresAt: '15/11/2026 às 23:59',
+    inviteLink: 'https://examemaster.mz/convite?token=MZ-PROF-LANGA-8821'
+  },
+  {
+    id: 'inv-dra-esperanca-chissico',
+    email: 'dra.esperanca@unilurio.ac.mz',
+    fullName: 'Dra. Esperança Chissico',
+    institution: 'Faculdade de Ciências da Saúde - UniLúrio',
+    specialties: ['Biologia', 'Química'],
+    token: 'MZ-PROF-LURIO-4319',
+    status: 'INVITED',
+    invitedByAdminEmail: 'admin@examemaster.co.mz',
+    invitedByAdminName: 'Eng. Rogério Nhantumbo',
+    createdAt: '07/11/2026 às 10:15',
+    expiresAt: '14/11/2026 às 23:59',
+    inviteLink: 'https://examemaster.mz/convite?token=MZ-PROF-LURIO-4319'
+  }
+];
+
+export const initialAdminProfile: AdminProfile = {
+  role: 'admin',
+  id: 'adm-rogerio-nhantumbo',
+  name: 'Eng. Rogério Nhantumbo',
+  email: 'admin@examemaster.co.mz',
+  phone: '+258 84 000 1122',
+  title: 'Administrador do Sistema & Coordenação Pedagógica',
+  permissions: ['ALL_PERMISSIONS', 'MANAGE_USERS', 'MANAGE_UNIVERSITIES', 'MANAGE_EXAMS', 'AUDIT_LOGS']
+};
+
+export const initialVisitorProfile: VisitorProfile = {
+  role: 'visitor',
+  id: 'visitor-guest',
+  name: 'Visitante Convidado',
+  email: 'visitante@examemaster.co.mz',
+  isGuest: true
+};
+
+export const INITIAL_REGISTERED_ACCOUNTS: UserAccount[] = [
+  initialAdminProfile,
   initialTeacherProfile,
   secondTeacherProfile,
   thirdTeacherProfile,
   initialStudentProfile,
   secondStudentProfile,
-  thirdStudentProfile
+  thirdStudentProfile,
+  initialVisitorProfile
 ];
 
 export const INITIAL_EVALUATIONS: TeacherEvaluation[] = [
@@ -221,7 +301,111 @@ export const UNIVERSITIES = [
   { code: 'UniZambeze', name: 'Universidade Zambeze', location: 'Beira', logoCode: 'UZ' },
   { code: 'UJC', name: 'Universidade Joaquim Chissano', location: 'Maputo', logoCode: 'UJC' },
   { code: 'UniLúrio', name: 'Universidade Lúrio', location: 'Nampula / Pemba', logoCode: 'UL' },
+  { code: 'UniPúnguè', name: 'Universidade Púnguè', location: 'Manica / Chimoio', logoCode: 'UPU' },
+  { code: 'UniRovuma', name: 'Universidade Rovuma', location: 'Nampula / Niassa / Cabo Delgado', logoCode: 'URO' },
   { code: 'ISRI', name: 'Instituto Superior de Relações Internacionais', location: 'Maputo', logoCode: 'ISRI' },
+];
+
+export const INITIAL_CLASS_GROUPS: ClassGroup[] = [
+  {
+    id: 'class-uem-mat-2025',
+    name: 'Turma Intensiva Matemática UEM 2025',
+    code: 'UEM-MAT-25',
+    teacherId: 'tch-prof-alberto-mabjaia',
+    teacherName: 'Prof. Dr. Alberto Mabjaia',
+    subject: 'Matemática',
+    universityFocus: 'Universidade Eduardo Mondlane',
+    studentCount: 42,
+    description: 'Preparação para engenharias e ciências econômicas com foco em cálculo e álgebra.',
+    tasksCount: 8
+  },
+  {
+    id: 'class-up-qui-2025',
+    name: 'Grupo Olímpico de Química & Saúde UP',
+    code: 'UP-QUI-25',
+    teacherId: 'tch-prof-amina-daude',
+    teacherName: 'Prof.ª Dra. Amina Daúde',
+    subject: 'Química',
+    universityFocus: 'Universidade Pedagógica de Moçambique',
+    studentCount: 38,
+    description: 'Foco nos exames de ingresso em Medicina, Enfermagem e Biologia.',
+    tasksCount: 6
+  },
+  {
+    id: 'class-ujc-por-2025',
+    name: 'Redação & Língua Portuguesa UJC / ISRI',
+    code: 'UJC-POR-25',
+    teacherId: 'tch-prof-zacarias-langa',
+    teacherName: 'Prof. Zacarias Langa',
+    subject: 'Português',
+    universityFocus: 'Universidade Joaquim Chissano',
+    studentCount: 48,
+    description: 'Interpretação textual avançada e gramática para Direito e Diplomacia.',
+    tasksCount: 5
+  }
+];
+
+export const INITIAL_STUDY_PLAN: StudyPlan = {
+  id: 'plan-default',
+  targetUniversity: 'Universidade Eduardo Mondlane (UEM)',
+  targetCourse: 'Engenharia Informática',
+  examDate: '10 de Janeiro de 2025',
+  daysRemaining: 62,
+  weeklyTargetHours: 18,
+  tasks: [
+    { id: 'tsk-1', day: 'Segunda-feira', subject: 'Matemática', topic: 'Estudo da Monotonia e Assíntotas de Funções Homográficas', durationMinutes: 90, completed: true, priority: 'Alta' },
+    { id: 'tsk-2', day: 'Terça-feira', subject: 'Física', topic: 'Cinemática e Leis de Newton aplicadas a Planos Inclinados', durationMinutes: 80, completed: true, priority: 'Alta' },
+    { id: 'tsk-3', day: 'Quarta-feira', subject: 'Matemática', topic: 'Trigonometria e Equações Trigonométricas Fundamentais', durationMinutes: 75, completed: false, priority: 'Alta' },
+    { id: 'tsk-4', day: 'Quinta-feira', subject: 'Português', topic: 'Sintaxe: Orações Subordinadas Substantivas e Adverbiais', durationMinutes: 60, completed: false, priority: 'Média' },
+    { id: 'tsk-5', day: 'Sexta-feira', subject: 'Matemática', topic: 'Sucessões e Limites Notáveis com Número de Neper (e)', durationMinutes: 90, completed: false, priority: 'Alta' },
+    { id: 'tsk-6', day: 'Sábado', subject: 'Simulado', topic: 'Simulado Cronometrado Completo UEM 2024', durationMinutes: 120, completed: false, priority: 'Alta' }
+  ]
+};
+
+export const INITIAL_AUDIT_LOGS: AuditLogEntry[] = [
+  { 
+    id: 'log-1', 
+    timestamp: 'Hoje às 08:30', 
+    action: 'HOMOLOGAÇÃO_DOCENTE', 
+    userEmail: 'admin@examemaster.co.mz', 
+    adminResponsible: 'admin@examemaster.co.mz',
+    affectedUserEmail: 'a.mabjaia@uem.mz',
+    operationType: 'ATIVAR_DOCENTE',
+    previousStatus: 'PENDING',
+    newStatus: 'ACTIVE',
+    details: 'Convite validado e conta ativada para o Prof. Alberto Mabjaia (UEM - Matemática)', 
+    status: 'SUCESSO' 
+  },
+  { 
+    id: 'log-2', 
+    timestamp: 'Hoje às 09:15', 
+    action: 'EMISSÃO_CONVITE_DOCENTE', 
+    userEmail: 'admin@examemaster.co.mz', 
+    adminResponsible: 'admin@examemaster.co.mz',
+    affectedUserEmail: 'dr.patricio.langa@uem.mz',
+    operationType: 'ENVIAR_CONVITE',
+    previousStatus: 'NENHUM',
+    newStatus: 'INVITED',
+    details: 'Token seguro MZ-PROF-LANGA-8821 gerado e convite despachado por e-mail institucional', 
+    status: 'SUCESSO' 
+  },
+  { 
+    id: 'log-3', 
+    timestamp: 'Hoje às 10:45', 
+    action: 'BACKUP_SISTEMA', 
+    userEmail: 'admin@examemaster.co.mz', 
+    adminResponsible: 'admin@examemaster.co.mz',
+    details: 'Snapshot de dados acadêmicos, contas de utilizadores e tokens de convite sincronizado com sucesso', 
+    status: 'SUCESSO' 
+  },
+  { 
+    id: 'log-4', 
+    timestamp: 'Ontem às 18:20', 
+    action: 'ISOLAMENTO_DADOS_RBAC', 
+    userEmail: 'sistema@examemaster.co.mz', 
+    details: 'Auditoria de integridade RBAC concluída: bloqueio estrito de acesso ao painel docente para perfis não autorizados', 
+    status: 'SUCESSO' 
+  }
 ];
 
 export const SUBJECTS = [
@@ -996,53 +1180,83 @@ export const EXAMS_LIST: Exam[] = [
         videoLessonId: 'video-mat-01'
       }
     ]
+  },
+  {
+    id: 'unilurio-bio-2024',
+    title: 'Exame de Admissão de Biologia - UniLúrio 2024',
+    university: 'Universidade Lúrio (UniLúrio)',
+    universityCode: 'UniLúrio',
+    year: 2024,
+    subject: 'Biologia',
+    durationMinutes: 120,
+    totalQuestions: 2,
+    passingScoreSuggestion: 14.5,
+    description: 'Prova oficial aplicada pela Universidade Lúrio para os cursos de Medicina Geral, Enfermagem e Ciências Agrárias.',
+    authorId: 'tch-prof-amina-daude',
+    authorName: 'Prof.ª Dra. Amina Daúde',
+    authorInstitution: 'Faculdade de Ciências Naturais - UP',
+    authorEmail: 'a.daude@up.ac.mz',
+    questions: [
+      {
+        id: 'bio-q1',
+        examId: 'unilurio-bio-2024',
+        university: 'UniLúrio',
+        subject: 'Biologia',
+        year: 2024,
+        statement: 'Na primeira Lei de Mendel (Lei da Segregação dos Fatores), ao cruzar dois indivíduos heterozigotos (Aa x Aa), a proporção fenotípica esperada na descendência é de:',
+        options: [
+          { key: 'A', text: '3 dominantes para 1 recessivo (3:1)' },
+          { key: 'B', text: '1 dominante para 1 recessivo (1:1)' },
+          { key: 'C', text: '9:3:3:1' },
+          { key: 'D', text: '100% homozigotos recessivos' }
+        ],
+        correctOption: 'A',
+        explanation: {
+          summary: 'O cruzamento Aa x Aa gera 1 AA (dominante), 2 Aa (dominante) e 1 aa (recessivo), resultando na proporção fenotípica clássica 3:1.',
+          steps: [
+            '1. Gametas do primeiro progenitor: A (50%) e a (50%).',
+            '2. Gametas do segundo progenitor: A (50%) e a (50%).',
+            '3. Quadrado de Punnett: AA (25%), Aa (50%), aa (25%).',
+            '4. Fenótipos: 75% dominantes e 25% recessivos, proporção 3:1.'
+          ],
+          keyFormulaOrConcept: 'Genótipo 1:2:1 -> Fenótipo 3:1'
+        },
+        topic: 'Genética Mendeliana',
+        difficulty: 'Fácil',
+        videoLessonId: 'video-bio-01'
+      },
+      {
+        id: 'bio-q2',
+        examId: 'unilurio-bio-2024',
+        university: 'UniLúrio',
+        subject: 'Biologia',
+        year: 2024,
+        statement: 'A organela celular responsável pela respiração aeróbica e síntese da maior parte do ATP celular através da fosforilação oxidativa é:',
+        options: [
+          { key: 'A', text: 'Complexo de Golgi' },
+          { key: 'B', text: 'Mitocôndria' },
+          { key: 'C', text: 'Retículo Endoplasmático Liso' },
+          { key: 'D', text: 'Lisossomo' }
+        ],
+        correctOption: 'B',
+        explanation: {
+          summary: 'As mitocôndrias são as usinas energéticas da célula eucariótica, onde ocorrem o ciclo de Krebs e a cadeia respiratória com produção massiva de ATP.',
+          steps: [
+            '1. A glicólise ocorre no citosol gerando piruvato.',
+            '2. O piruvato entra na matriz mitocondrial para o ciclo do ácido cítrico.',
+            '3. Nas cristas mitocondriais ocorre a cadeia transportadora de elétrons e ATP sintase.'
+          ],
+          keyFormulaOrConcept: 'C6H12O6 + 6O2 -> 6CO2 + 6H2O + 36-38 ATP'
+        },
+        topic: 'Citologia e Bioenergética',
+        difficulty: 'Médio',
+        videoLessonId: 'video-bio-01'
+      }
+    ]
   }
 ];
 
 export const STUDY_MANUALS: StudyManual[] = [
-  {
-    id: 'man-mat-01',
-    subject: 'Matemática',
-    title: 'Guia Fundamental: Funções Reais, Logaritmos e Exponenciais',
-    universityFocus: 'UEM & UP',
-    readTimeMinutes: 18,
-    authorId: 'tch-prof-alberto-mabjaia',
-    authorName: 'Prof. Dr. Alberto Mabjaia',
-    authorInstitution: 'Faculdade de Ciências - UEM',
-    authorEmail: 'a.mabjaia@uem.mz',
-    chapters: [
-      {
-        title: '1. Domínio e Restrições de Funções Reais',
-        content: [
-          'No exame da UEM, questões envolvendo o domínio de funções são recorrentes. Todo candidato precisa dominar as quatro restrições fundamentais do corpo dos números reais ℝ:',
-          '• Radicais de índice par (√(g(x)), ∜(g(x))): a expressão sob o radical deve ser maior ou igual a zero (g(x) ≥ 0).',
-          '• Denominadores de frações algébricas (f(x)/g(x)): o denominador nunca pode se anular (g(x) ≠ 0).',
-          '• Logaritmando de log_b(g(x)): deve ser estritamente positivo (g(x) > 0) e a base deve ser positiva e diferente de 1 (b > 0 e b ≠ 1).'
-        ],
-        keyFormulas: [
-          'Dom(log_b(g(x))) = { x ∈ ℝ : g(x) > 0 }',
-          'Dom(√(g(x))) = { x ∈ ℝ : g(x) ≥ 0 }',
-          'Dom(1/h(x)) = { x ∈ ℝ : h(x) ≠ 0 }'
-        ],
-        tips: 'Atenção ao sinal da desigualdade quando multiplica ou divide uma inequação por um número negativo. Inverta sempre o sentido!'
-      },
-      {
-        title: '2. Propriedades Operatórias dos Logaritmos',
-        content: [
-          'As transformações operatórias reduzem expressões complexas a equações lineares ou quadráticas elementares:',
-          '• log_b(M · N) = log_b(M) + log_b(N)',
-          '• log_b(M / N) = log_b(M) - log_b(N)',
-          '• log_b(M^k) = k · log_b(M)',
-          '• Mudança de base: log_b(M) = log_c(M) / log_c(b)'
-        ],
-        keyFormulas: [
-          'log_a(x) = y  ⇔  a^y = x (com a > 0, a ≠ 1, x > 0)',
-          'a^(log_a(x)) = x'
-        ],
-        tips: 'Lembre-se sempre de testar as soluções encontradas na condição de existência original do problema.'
-      }
-    ]
-  },
   {
     id: 'man-fis-01',
     subject: 'Física',
@@ -1121,6 +1335,61 @@ export const STUDY_MANUALS: StudyManual[] = [
         tips: 'Atenção aos temas de tradição versus modernidade e o impacto dos conflitos armados na reconstituição da identidade nos romances de Mia Couto.'
       }
     ]
+  },
+  {
+    id: 'man-qui-01',
+    subject: 'Química',
+    title: 'Manual de Equilíbrio Químico, Termoquímica e Soluções',
+    universityFocus: 'UniZambeze, UEM & UP',
+    readTimeMinutes: 22,
+    authorId: 'tch-prof-amina-daude',
+    authorName: 'Prof.ª Dra. Amina Daúde',
+    authorInstitution: 'Faculdade de Ciências Naturais - UP',
+    authorEmail: 'a.daude@up.ac.mz',
+    chapters: [
+      {
+        title: '1. Constante de Equilíbrio e Princípio de Le Chatelier',
+        content: [
+          'O deslocamento de equilíbrio químico é tema obrigatório nos exames de admissão moçambicanos.',
+          '• Efeito da Temperatura: em reações endotérmicas (ΔH > 0), o aumento de temperatura desloca o equilíbrio para os produtos.',
+          '• Efeito da Pressão: o aumento de pressão desloca o equilíbrio para o lado com menor número de mols gasosos.',
+          '• Concentração: adicionar reagente desloca para os produtos; remover produto desloca para repor o produto.'
+        ],
+        keyFormulas: [
+          'Kc = [Produtos]^coef / [Reagentes]^coef',
+          'Kp = Kc · (R·T)^Δn',
+          'pH = -log[H+] e pH + pOH = 14'
+        ],
+        tips: 'Lembre-se de que catalisadores aumentam a velocidade da reação direta e inversa sem alterar o valor da constante Kc.'
+      }
+    ]
+  },
+  {
+    id: 'man-bio-01',
+    subject: 'Biologia',
+    title: 'Guia de Citologia, Genética e Sistemas Fisiológicos',
+    universityFocus: 'UniLúrio & UEM - Medicina',
+    readTimeMinutes: 25,
+    authorId: 'tch-prof-amina-daude',
+    authorName: 'Prof.ª Dra. Amina Daúde',
+    authorInstitution: 'Faculdade de Ciências Naturais - UP',
+    authorEmail: 'a.daude@up.ac.mz',
+    chapters: [
+      {
+        title: '1. Divisão Celular: Mitose versus Meiose',
+        content: [
+          'Compreensão essencial para os exames das faculdades de medicina e ciências biológicas de Moçambique.',
+          '• Mitose: produz 2 células geneticamente idênticas à célula mãe (células somáticas, regeneração e crescimento).',
+          '• Meiose: reduz o número de cromossomos pela metade, gerando 4 células haplóides (gametas). Ocorre crossing-over na Prófase I gerando variabilidade.'
+        ],
+        keyFormulas: [
+          'Mitose: 2n -> 2n + 2n',
+          'Meiose: 2n -> n + n + n + n',
+          'Crossing-over (Permutação) = Prófase I'
+        ],
+        tips: 'Atenção aos nomes das fases: Prófase, Metáfase (placa equatorial), Anáfase (separação das cromátides) e Telófase.'
+      }
+    ]
   }
 ];
 
@@ -1187,6 +1456,46 @@ export const VIDEO_LESSONS: VideoLesson[] = [
       { time: '06:10', label: 'Classificação de Orações Subordinadas Adverbiais' },
       { time: '13:45', label: 'Regras de Ouro na Concordância com Verbos Impessoais' },
       { time: '20:15', label: 'Figuras de Estilo em Textos Poéticos Moçambicanos' }
+    ]
+  },
+  {
+    id: 'video-qui-01',
+    title: 'Equilíbrio Químico e Termoquímica nos Exames da UniZambeze',
+    subject: 'Química',
+    instructor: 'Prof.ª Dra. Amina Daúde',
+    institution: 'Faculdade de Ciências Naturais - UP',
+    authorId: 'tch-prof-amina-daude',
+    authorName: 'Prof.ª Dra. Amina Daúde',
+    authorInstitution: 'Faculdade de Ciências Naturais - UP',
+    authorEmail: 'a.daude@up.ac.mz',
+    duration: '24:10',
+    description: 'Resolução das questões de estequiometria, cálculo de entalpia por lei de Hess e cálculo de pH em soluções aquosas.',
+    videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4',
+    topicsCovered: ['Le Chatelier', 'Lei de Hess', 'Cálculo de pH', 'Soluções Tampão'],
+    chapters: [
+      { time: '00:00', label: 'Conceitos Fundamentais de Termoquímica' },
+      { time: '07:20', label: 'Aplicação da Lei de Hess' },
+      { time: '16:00', label: 'Cálculo de pH e Equilíbrio Iônico' }
+    ]
+  },
+  {
+    id: 'video-bio-01',
+    title: 'Genética Mendeliana e Citologia para Admissão em Medicina',
+    subject: 'Biologia',
+    instructor: 'Prof.ª Dra. Amina Daúde',
+    institution: 'Faculdade de Ciências Naturais - UP',
+    authorId: 'tch-prof-amina-daude',
+    authorName: 'Prof.ª Dra. Amina Daúde',
+    authorInstitution: 'Faculdade de Ciências Naturais - UP',
+    authorEmail: 'a.daude@up.ac.mz',
+    duration: '27:30',
+    description: 'Resolução das provas da UniLúrio e UEM para Medicina: leis de segregação, hereditariedade ligada ao sexo e organelas celulares.',
+    videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
+    topicsCovered: ['Leis de Mendel', 'Mitose e Meiose', 'Bioenergética', 'DNA e Síntese Proteica'],
+    chapters: [
+      { time: '00:00', label: 'Perfil das Provas de Admissão de Biologia' },
+      { time: '08:30', label: 'Cruzamentos e Probabilidade Genética' },
+      { time: '18:15', label: 'Fases da Meiose e Crossing-Over' }
     ]
   }
 ];

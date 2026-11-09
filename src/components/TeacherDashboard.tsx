@@ -9,9 +9,10 @@ import {
   Question,
   TeacherEvaluation,
   AcademicContactMessage,
-  ExamAttemptRecord
+  ExamAttemptRecord,
+  ClassGroup
 } from '../types';
-import { UNIVERSITIES, SUBJECTS } from '../data/mockData';
+import { UNIVERSITIES, SUBJECTS, INITIAL_CLASS_GROUPS } from '../data/mockData';
 import { 
   BookOpen, 
   CheckCircle, 
@@ -40,7 +41,10 @@ import {
   Star,
   Clock,
   Phone,
-  Mail
+  Mail,
+  Users,
+  PlusCircle,
+  BarChart3
 } from 'lucide-react';
 
 interface TeacherDashboardProps {
@@ -111,8 +115,6 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
       : ['Matemática']; // fallback para compatibilidade
     return subjects.some(sub => teacher.specialties.includes(sub));
   });
-
-  const otherStudentsCount = Math.max(0, registeredStudents.length - enrolledStudents.length);
 
   // Modal / Form state for evaluating a student
   const [evaluatingStudent, setEvaluatingStudent] = useState<StudentProfile | null>(null);
@@ -410,6 +412,73 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     setChatMessageText('');
   };
 
+  // -------------------------------------------------------------
+  // REQUISITO 5: Apenas role teacher e status ACTIVE podem aceder ao painel
+  // -------------------------------------------------------------
+  const normalizedStatus = (teacher.status || 'ACTIVE').toUpperCase();
+  const isAuthorized = normalizedStatus === 'ACTIVE' || normalizedStatus === 'ATIVO';
+
+  if (!isAuthorized) {
+    return (
+      <div className="bg-white rounded-2xl p-8 border border-stone-200 shadow-md max-w-2xl mx-auto space-y-6 text-center animate-fade-in font-sans">
+        <div className={`w-16 h-16 rounded-2xl flex items-center justify-center mx-auto ${
+          normalizedStatus === 'SUSPENDED' 
+            ? 'bg-amber-100 text-amber-700' 
+            : normalizedStatus === 'REVOKED'
+            ? 'bg-rose-100 text-rose-700'
+            : 'bg-blue-100 text-blue-700'
+        }`}>
+          <AlertTriangle className="w-8 h-8" />
+        </div>
+
+        <div className="space-y-2">
+          <div className="flex items-center justify-center space-x-2">
+            <span className={`text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider ${
+              normalizedStatus === 'SUSPENDED'
+                ? 'bg-amber-100 text-amber-950 border border-amber-300'
+                : normalizedStatus === 'REVOKED'
+                ? 'bg-rose-100 text-rose-950 border border-rose-300'
+                : 'bg-blue-100 text-blue-950 border border-blue-300'
+            }`}>
+              Estado da Conta: {normalizedStatus}
+            </span>
+          </div>
+
+          <h2 className="text-2xl font-serif font-bold text-stone-900">
+            {normalizedStatus === 'SUSPENDED'
+              ? 'Conta Docente Suspensa'
+              : normalizedStatus === 'REVOKED'
+              ? 'Autorização Docente Revogada'
+              : 'Acesso Docente Não Ativado'}
+          </h2>
+
+          <p className="text-sm text-stone-600 leading-relaxed max-w-lg mx-auto">
+            {normalizedStatus === 'SUSPENDED'
+              ? `O seu acesso às funcionalidades de elaboração de testes, exames e correcções discursivas foi temporariamente suspenso pela administração central.${teacher.suspensionReason ? ` Motivo: "${teacher.suspensionReason}"` : ''}`
+              : normalizedStatus === 'REVOKED'
+              ? 'As suas credenciais de professor foram revogadas permanentemente pela administração central do Exame Master. Todas as funcionalidades foram bloqueadas.'
+              : 'A sua conta docente ainda não foi ativada com um token de convite válido emitido pela administração.'}
+          </p>
+        </div>
+
+        <div className="p-4 bg-stone-50 rounded-xl border border-stone-200 text-xs text-stone-600 space-y-1 text-left">
+          <div className="font-bold text-stone-800">Docente: {teacher.name} ({teacher.email})</div>
+          <div>Instituição: {teacher.institution}</div>
+          <div>Para suporte ou regularização, contacte a administração central: <span className="font-mono text-emerald-800 font-bold">admin@examemaster.co.mz</span></div>
+        </div>
+
+        <div className="pt-2 flex justify-center">
+          <button
+            onClick={onOpenSwitchRole}
+            className="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition shadow-xs cursor-pointer"
+          >
+            Alternar de Conta / Acesso
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6 animate-fade-in">
       
@@ -486,14 +555,158 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
         </div>
       </div>
 
-      {/* Teacher Isolation & Privacy Guarantee Box */}
-      <div className="bg-amber-50/90 border border-amber-200 rounded-xl p-3.5 flex items-start space-x-3 text-xs text-amber-950">
-        <ShieldCheck className="w-5 h-5 text-amber-800 shrink-0 mt-0.5" />
-        <div className="space-y-0.5">
-          <span className="font-bold block">Espaço Docente Exclusivo & Confidencial</span>
-          <span className="text-amber-900/90">
-            Você está conectado como <strong>{teacher.name}</strong> ({teacher.institution}). Conforme as normas de confidencialidade, os professores cadastrados <strong>não têm acesso aos dados, exames, manuais ou vídeos uns dos outros</strong>. Apenas os materiais da sua autoria são exibidos e geridos aqui.
+      {/* 4 Metric Cards as requested */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* 128 Estudantes */}
+        <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm flex items-center space-x-4">
+          <div className="w-12 h-12 rounded-xl bg-blue-100 text-blue-900 flex items-center justify-center shrink-0">
+            <Users className="w-6 h-6" />
+          </div>
+          <div>
+            <div className="text-2xl sm:text-3xl font-serif font-bold text-black leading-none">128</div>
+            <div className="text-xs sm:text-sm text-black font-semibold mt-1">Estudantes</div>
+          </div>
+        </div>
+
+        {/* 45 Testes criados */}
+        <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm flex items-center space-x-4">
+          <div className="w-12 h-12 rounded-xl bg-emerald-100 text-emerald-900 flex items-center justify-center shrink-0">
+            <FileText className="w-6 h-6" />
+          </div>
+          <div>
+            <div className="text-2xl sm:text-3xl font-serif font-bold text-black leading-none">45</div>
+            <div className="text-xs sm:text-sm text-black font-semibold mt-1">Testes criados</div>
+          </div>
+        </div>
+
+        {/* 32 Materiais publicados */}
+        <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm flex items-center space-x-4">
+          <div className="w-12 h-12 rounded-xl bg-amber-100 text-amber-950 flex items-center justify-center shrink-0">
+            <BookOpen className="w-6 h-6" />
+          </div>
+          <div>
+            <div className="text-2xl sm:text-3xl font-serif font-bold text-black leading-none">32</div>
+            <div className="text-xs sm:text-sm text-black font-semibold mt-1">Materiais publicados</div>
+          </div>
+        </div>
+
+        {/* 12 Dúvidas pendentes */}
+        <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm flex items-center space-x-4">
+          <div className="w-12 h-12 rounded-xl bg-rose-100 text-rose-900 flex items-center justify-center shrink-0">
+            <MessageSquare className="w-6 h-6" />
+          </div>
+          <div>
+            <div className="text-2xl sm:text-3xl font-serif font-bold text-black leading-none">12</div>
+            <div className="text-xs sm:text-sm text-black font-semibold mt-1">Dúvidas pendentes</div>
+          </div>
+        </div>
+      </div>
+
+      {/* Menu de funcionalidades */}
+      <div className="bg-white rounded-2xl border border-stone-200 p-5 sm:p-6 shadow-sm space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-stone-200 pb-3 gap-1">
+          <h3 className="font-serif font-bold text-lg sm:text-xl text-black">Menu de funcionalidades</h3>
+          <span className="text-xs text-stone-600 italic">
+            Exemplo ilustrativo da estrutura do painel, não dados reais.
           </span>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+          {/* Criar teste */}
+          <button 
+            type="button"
+            onClick={() => { setUploadCategory('exam'); setActiveTab('upload_hub'); }}
+            className="p-4 rounded-xl border border-stone-200 hover:border-emerald-700 bg-stone-50/70 hover:bg-white transition text-center space-y-2 group shadow-2xs cursor-pointer"
+          >
+            <div className="w-11 h-11 rounded-xl bg-emerald-100 group-hover:bg-emerald-800 text-emerald-900 group-hover:text-white flex items-center justify-center mx-auto transition shadow-2xs">
+              <PlusCircle className="w-5 h-5" />
+            </div>
+            <div className="font-serif font-bold text-xs sm:text-sm text-black">Criar teste</div>
+          </button>
+
+          {/* Banco de questões */}
+          <button 
+            type="button"
+            onClick={() => setActiveTab('exams')}
+            className="p-4 rounded-xl border border-stone-200 hover:border-emerald-700 bg-stone-50/70 hover:bg-white transition text-center space-y-2 group shadow-2xs cursor-pointer"
+          >
+            <div className="w-11 h-11 rounded-xl bg-blue-100 group-hover:bg-blue-800 text-blue-900 group-hover:text-white flex items-center justify-center mx-auto transition shadow-2xs">
+              <FileText className="w-5 h-5" />
+            </div>
+            <div className="font-serif font-bold text-xs sm:text-sm text-black">Banco de questões</div>
+          </button>
+
+          {/* Materiais */}
+          <button 
+            type="button"
+            onClick={() => setActiveTab('manuals')}
+            className="p-4 rounded-xl border border-stone-200 hover:border-emerald-700 bg-stone-50/70 hover:bg-white transition text-center space-y-2 group shadow-2xs cursor-pointer"
+          >
+            <div className="w-11 h-11 rounded-xl bg-amber-100 group-hover:bg-amber-800 text-amber-900 group-hover:text-white flex items-center justify-center mx-auto transition shadow-2xs">
+              <BookOpen className="w-5 h-5" />
+            </div>
+            <div className="font-serif font-bold text-xs sm:text-sm text-black">Materiais</div>
+          </button>
+
+          {/* Desempenho */}
+          <button 
+            type="button"
+            onClick={() => setActiveTab('students_evaluations')}
+            className="p-4 rounded-xl border border-stone-200 hover:border-emerald-700 bg-stone-50/70 hover:bg-white transition text-center space-y-2 group shadow-2xs cursor-pointer"
+          >
+            <div className="w-11 h-11 rounded-xl bg-indigo-100 group-hover:bg-indigo-800 text-indigo-900 group-hover:text-white flex items-center justify-center mx-auto transition shadow-2xs">
+              <BarChart3 className="w-5 h-5" />
+            </div>
+            <div className="font-serif font-bold text-xs sm:text-sm text-black">Desempenho</div>
+          </button>
+
+          {/* Dúvidas */}
+          <button 
+            type="button"
+            onClick={() => setActiveTab('students_evaluations')}
+            className="p-4 rounded-xl border border-stone-200 hover:border-emerald-700 bg-stone-50/70 hover:bg-white transition text-center space-y-2 group shadow-2xs cursor-pointer"
+          >
+            <div className="w-11 h-11 rounded-xl bg-rose-100 group-hover:bg-rose-800 text-rose-900 group-hover:text-white flex items-center justify-center mx-auto transition shadow-2xs">
+              <MessageSquare className="w-5 h-5" />
+            </div>
+            <div className="font-serif font-bold text-xs sm:text-sm text-black">Dúvidas</div>
+          </button>
+
+          {/* Aulas e vídeos */}
+          <button 
+            type="button"
+            onClick={() => setActiveTab('videos')}
+            className="p-4 rounded-xl border border-stone-200 hover:border-emerald-700 bg-stone-50/70 hover:bg-white transition text-center space-y-2 group shadow-2xs cursor-pointer"
+          >
+            <div className="w-11 h-11 rounded-xl bg-purple-100 group-hover:bg-purple-800 text-purple-900 group-hover:text-white flex items-center justify-center mx-auto transition shadow-2xs">
+              <Film className="w-5 h-5" />
+            </div>
+            <div className="font-serif font-bold text-xs sm:text-sm text-black">Aulas e vídeos</div>
+          </button>
+
+          {/* Sessões de revisão */}
+          <button 
+            type="button"
+            onClick={() => setActiveTab('students_evaluations')}
+            className="p-4 rounded-xl border border-stone-200 hover:border-emerald-700 bg-stone-50/70 hover:bg-white transition text-center space-y-2 group shadow-2xs cursor-pointer"
+          >
+            <div className="w-11 h-11 rounded-xl bg-teal-100 group-hover:bg-teal-800 text-teal-900 group-hover:text-white flex items-center justify-center mx-auto transition shadow-2xs">
+              <Award className="w-5 h-5" />
+            </div>
+            <div className="font-serif font-bold text-xs sm:text-sm text-black">Sessões de revisão</div>
+          </button>
+
+          {/* Estudantes */}
+          <button 
+            type="button"
+            onClick={() => setActiveTab('students_evaluations')}
+            className="p-4 rounded-xl border border-stone-200 hover:border-emerald-700 bg-stone-50/70 hover:bg-white transition text-center space-y-2 group shadow-2xs cursor-pointer"
+          >
+            <div className="w-11 h-11 rounded-xl bg-cyan-100 group-hover:bg-cyan-800 text-cyan-900 group-hover:text-white flex items-center justify-center mx-auto transition shadow-2xs">
+              <GraduationCap className="w-5 h-5" />
+            </div>
+            <div className="font-serif font-bold text-xs sm:text-sm text-black">Estudantes</div>
+          </button>
         </div>
       </div>
 
@@ -581,22 +794,6 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                 <UserCheck className="w-3.5 h-3.5" />
                 <span>{enrolledStudents.length} Aluno(s) Elegíveis</span>
               </span>
-            </div>
-          </div>
-
-          {/* Privacy & Restriction Rule Box */}
-          <div className="bg-emerald-50 border border-emerald-300 rounded-2xl p-4 sm:p-5 flex items-start space-x-3.5 text-xs text-emerald-950 shadow-2xs">
-            <ShieldCheck className="w-6 h-6 text-emerald-800 shrink-0 mt-0.5" />
-            <div className="space-y-1">
-              <span className="font-bold text-sm block text-emerald-950">
-                Regra de Sigilo e Acesso Exclusivo à Disciplina
-              </span>
-              <p className="text-emerald-900/90 leading-relaxed text-xs">
-                Em estrita conformidade com as normas da plataforma, <strong>o professor só avalia ou tem contacto com os alunos inscritos na sua disciplina ({teacher.specialties.join(', ')})</strong>.
-                {otherStudentsCount > 0 && (
-                  <> Os restantes <strong>{otherStudentsCount} aluno(s)</strong> cadastrados na plataforma que estão matriculados exclusivamente noutras disciplinas não têm os seus dados expostos nem podem ser contatados por este perfil docente.</>
-                )}
-              </p>
             </div>
           </div>
 

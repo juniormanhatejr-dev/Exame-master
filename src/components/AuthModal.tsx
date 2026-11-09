@@ -1,6 +1,23 @@
-import React, { useState } from 'react';
-import { UserRole, StudentProfile, TeacherProfile, UserAccount } from '../types';
-import { UNIVERSITIES, SUBJECTS, MOZ_PROVINCES, INITIAL_REGISTERED_ACCOUNTS } from '../data/mockData';
+import React, { useState, useEffect } from 'react';
+import { 
+  UserRole, 
+  StudentProfile, 
+  TeacherProfile, 
+  TeacherInvitation,
+  AdminProfile, 
+  VisitorProfile, 
+  UserAccount,
+  AuditLogEntry
+} from '../types';
+import { 
+  UNIVERSITIES, 
+  SUBJECTS, 
+  MOZ_PROVINCES, 
+  INITIAL_REGISTERED_ACCOUNTS, 
+  INITIAL_TEACHER_INVITATIONS,
+  initialAdminProfile, 
+  initialVisitorProfile 
+} from '../data/mockData';
 import { 
   GraduationCap, 
   BookOpen, 
@@ -8,11 +25,19 @@ import {
   CheckCircle2, 
   ArrowRight, 
   UserCheck, 
-  X,
-  Users,
-  UserPlus,
-  Lock,
-  Award
+  X, 
+  Users, 
+  UserPlus, 
+  Lock, 
+  Award,
+  Eye,
+  Compass,
+  KeyRound,
+  Check,
+  AlertCircle,
+  Building,
+  Mail,
+  Phone
 } from 'lucide-react';
 
 interface AuthModalProps {
@@ -21,6 +46,7 @@ interface AuthModalProps {
   currentUser: UserAccount;
   onLogin: (account: UserAccount) => void;
   initialRole?: UserRole;
+  initialInviteToken?: string;
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({
@@ -28,10 +54,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onClose,
   currentUser,
   onLogin,
-  initialRole = 'student'
+  initialRole = 'student',
+  initialInviteToken
 }) => {
-  const [mode, setMode] = useState<'register' | 'switch'>('register');
-  const [selectedRole, setSelectedRole] = useState<UserRole>(initialRole);
+  const [mode, setMode] = useState<'register' | 'accept_invite' | 'switch'>('register');
 
   // List of all registered accounts (synced with localStorage)
   const [allAccounts, setAllAccounts] = useState<UserAccount[]>(() => {
@@ -42,6 +68,60 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       return INITIAL_REGISTERED_ACCOUNTS;
     }
   });
+
+  // Invitations (synced with localStorage)
+  const [invitations, setInvitations] = useState<TeacherInvitation[]>(() => {
+    try {
+      const saved = localStorage.getItem('em_teacher_invitations');
+      return saved ? JSON.parse(saved) : INITIAL_TEACHER_INVITATIONS;
+    } catch {
+      return INITIAL_TEACHER_INVITATIONS;
+    }
+  });
+
+  // Form error & success
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // -----------------------------------------------------------------
+  // 1. PUBLIC REGISTRATION: STUDENT EXCLUSIVE
+  // -----------------------------------------------------------------
+  const [studentName, setStudentName] = useState('');
+  const [studentEmail, setStudentEmail] = useState('');
+  const [studentPhone, setStudentPhone] = useState('+258 ');
+  const [studentUniversity, setStudentUniversity] = useState(UNIVERSITIES[0].name);
+  const [studentCourse, setStudentCourse] = useState('Engenharia Informática');
+  const [studentYear, setStudentYear] = useState<number>(2025);
+  const [studentCutoffScore, setStudentCutoffScore] = useState<number>(14.5);
+  const [studentSchool, setStudentSchool] = useState('Escola Secundária Josina Machel');
+  const [studentProvince, setStudentProvince] = useState(MOZ_PROVINCES[0]);
+  const [studentSubjects, setStudentSubjects] = useState<string[]>(['Matemática']);
+  const [studentPassword, setStudentPassword] = useState('');
+  const [studentConfirmPassword, setStudentConfirmPassword] = useState('');
+
+  // -----------------------------------------------------------------
+  // 2. TEACHER INVITATION ACTIVATION (SECTION 2)
+  // -----------------------------------------------------------------
+  const [inviteTokenInput, setInviteTokenInput] = useState('');
+  const [validatedInvite, setValidatedInvite] = useState<TeacherInvitation | null>(null);
+  const [inviteTokenError, setInviteTokenError] = useState<string | null>(null);
+
+  // Fields filled upon valid invitation
+  const [activeTeacherName, setActiveTeacherName] = useState('');
+  const [activeTeacherPhone, setActiveTeacherPhone] = useState('+258 ');
+  const [activeTeacherStaffId, setActiveTeacherStaffId] = useState('');
+  const [activeTeacherPassword, setActiveTeacherPassword] = useState('');
+  const [activeTeacherConfirmPassword, setActiveTeacherConfirmPassword] = useState('');
+
+  // Auto-switch to invite mode if token passed in props or URL
+  useEffect(() => {
+    if (initialInviteToken && initialInviteToken.trim()) {
+      setMode('accept_invite');
+      setInviteTokenInput(initialInviteToken.trim());
+      validateToken(initialInviteToken.trim());
+    }
+  }, [initialInviteToken, isOpen]);
+
+  if (!isOpen) return null;
 
   const saveAccountToList = (acc: UserAccount) => {
     setAllAccounts(prev => {
@@ -55,18 +135,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     });
   };
 
-  // Student Form Fields
-  const [studentName, setStudentName] = useState('');
-  const [studentEmail, setStudentEmail] = useState('');
-  const [studentPhone, setStudentPhone] = useState('+258 ');
-  const [studentUniversity, setStudentUniversity] = useState(UNIVERSITIES[0].name);
-  const [studentCourse, setStudentCourse] = useState('Engenharia Informática');
-  const [studentYear, setStudentYear] = useState<number>(2025);
-  const [studentCutoffScore, setStudentCutoffScore] = useState<number>(14.5);
-  const [studentSchool, setStudentSchool] = useState('Escola Secundária Josina Machel');
-  const [studentProvince, setStudentProvince] = useState(MOZ_PROVINCES[0]);
-  const [studentSubjects, setStudentSubjects] = useState<string[]>(['Matemática']);
-
   const toggleStudentSubject = (sub: string) => {
     if (studentSubjects.includes(sub)) {
       if (studentSubjects.length > 1) {
@@ -77,90 +145,193 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   };
 
-  // Teacher Form Fields
-  const [teacherName, setTeacherName] = useState('');
-  const [teacherEmail, setTeacherEmail] = useState('');
-  const [teacherPhone, setTeacherPhone] = useState('+258 ');
-  const [teacherInstitution, setTeacherInstitution] = useState('Universidade Eduardo Mondlane (UEM)');
-  const [teacherRank, setTeacherRank] = useState('Docente Universitário / Preparador de Exames');
-  const [teacherSpecialties, setTeacherSpecialties] = useState<string[]>(['Matemática']);
-  const [teacherBio, setTeacherBio] = useState('Docente experiente na elaboração de matrizes e resolução comentada de exames nacionais.');
-  const [teacherStaffId, setTeacherStaffId] = useState('');
-
-  // Form error
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  if (!isOpen) return null;
-
-  const toggleSpecialty = (sub: string) => {
-    if (teacherSpecialties.includes(sub)) {
-      if (teacherSpecialties.length > 1) {
-        setTeacherSpecialties(teacherSpecialties.filter(s => s !== sub));
-      }
-    } else {
-      setTeacherSpecialties([...teacherSpecialties, sub]);
-    }
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
+  // -----------------------------------------------------------------
+  // SUBMIT PUBLIC STUDENT REGISTRATION
+  // -----------------------------------------------------------------
+  const handleStudentSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
 
-    if (selectedRole === 'student') {
-      if (!studentName.trim() || !studentEmail.trim() || !studentCourse.trim()) {
-        setErrorMsg('Por favor preencha o Nome, E-mail e Curso Pretendido.');
-        return;
-      }
+    if (!studentName.trim() || !studentEmail.trim() || !studentCourse.trim()) {
+      setErrorMsg('Por favor preencha o Nome, E-mail e Curso Pretendido.');
+      return;
+    }
 
-      const newStudent: StudentProfile = {
-        role: 'student',
-        id: `std-${Date.now()}`,
-        name: studentName.trim(),
-        email: studentEmail.trim(),
-        phone: studentPhone.trim(),
-        targetUniversity: studentUniversity,
-        targetCourse: studentCourse.trim(),
-        targetYear: Number(studentYear) || 2025,
-        targetCutoffScore: Number(studentCutoffScore) || 14.0,
-        secondarySchool: studentSchool.trim(),
-        province: studentProvince,
-        enrolledSubjects: studentSubjects.length > 0 ? studentSubjects : ['Matemática']
-      };
+    if (studentPassword && studentConfirmPassword && studentPassword !== studentConfirmPassword) {
+      setErrorMsg('As palavras-passe introduzidas não coincidem.');
+      return;
+    }
 
-      saveAccountToList(newStudent);
-      onLogin(newStudent);
-      onClose();
-    } else {
-      if (!teacherName.trim() || !teacherEmail.trim() || !teacherInstitution.trim()) {
-        setErrorMsg('Por favor preencha o Nome, E-mail Institucional e Instituição de Ensino.');
-        return;
-      }
+    // Regra: Registo público SEMPRE student
+    const newStudent: StudentProfile = {
+      role: 'student',
+      id: `std-${Date.now()}`,
+      name: studentName.trim(),
+      email: studentEmail.trim().toLowerCase(),
+      phone: studentPhone.trim(),
+      targetUniversity: studentUniversity,
+      targetCourse: studentCourse.trim(),
+      targetYear: Number(studentYear) || 2025,
+      targetCutoffScore: Number(studentCutoffScore) || 14.0,
+      secondarySchool: studentSchool.trim(),
+      province: studentProvince,
+      enrolledSubjects: studentSubjects.length > 0 ? studentSubjects : ['Matemática']
+    };
 
-      const newTeacher: TeacherProfile = {
-        role: 'teacher',
-        id: `tch-${Date.now()}`,
-        name: teacherName.trim(),
-        email: teacherEmail.trim(),
-        phone: teacherPhone.trim(),
-        institution: teacherInstitution.trim(),
-        titleOrRank: teacherRank.trim(),
-        specialties: teacherSpecialties,
-        academicBio: teacherBio.trim(),
-        nuitOrStaffId: teacherStaffId.trim()
-      };
+    saveAccountToList(newStudent);
+    onLogin(newStudent);
+    onClose();
+  };
 
-      saveAccountToList(newTeacher);
-      onLogin(newTeacher);
-      onClose();
+  // -----------------------------------------------------------------
+  // VALIDATE TEACHER INVITATION TOKEN
+  // -----------------------------------------------------------------
+  const validateToken = (tokenToTest: string) => {
+    setInviteTokenError(null);
+    setValidatedInvite(null);
+
+    const clean = tokenToTest.trim().toUpperCase();
+    if (!clean) {
+      setInviteTokenError('Por favor introduza o token de convite.');
+      return;
+    }
+
+    // Fetch fresh invitations from localStorage
+    let currentInvites = invitations;
+    try {
+      const saved = localStorage.getItem('em_teacher_invitations');
+      if (saved) currentInvites = JSON.parse(saved);
+    } catch (e) {
+      console.error(e);
+    }
+
+    const matched = currentInvites.find(i => i.token.trim().toUpperCase() === clean);
+
+    if (!matched) {
+      setInviteTokenError('Token de convite não encontrado. Verifique o código recebido ou contacte a administração central.');
+      return;
+    }
+
+    if (matched.status === 'USED') {
+      setInviteTokenError(`Este convite já foi utilizado anteriormente em ${matched.usedAt || 'data anterior'}. Tokens de professor são de utilização única.`);
+      return;
+    }
+
+    if (matched.status === 'REVOKED') {
+      setInviteTokenError('Este convite foi revogado pela administração central do Exame Master.');
+      return;
+    }
+
+    // Valid invitation!
+    setValidatedInvite(matched);
+    if (matched.fullName) {
+      setActiveTeacherName(matched.fullName);
     }
   };
 
+  // -----------------------------------------------------------------
+  // SUBMIT TEACHER ACTIVATION WITH VALIDATED INVITATION
+  // -----------------------------------------------------------------
+  const handleTeacherActivationSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+
+    if (!validatedInvite) {
+      setErrorMsg('Por favor valide o token de convite antes de continuar.');
+      return;
+    }
+
+    if (!activeTeacherName.trim()) {
+      setErrorMsg('Por favor introduza o seu Nome Completo.');
+      return;
+    }
+
+    if (activeTeacherPassword && activeTeacherConfirmPassword && activeTeacherPassword !== activeTeacherConfirmPassword) {
+      setErrorMsg('As palavras-passe introduzidas não coincidem.');
+      return;
+    }
+
+    const now = new Date();
+    const formattedDate = now.toLocaleDateString('pt-MZ');
+    const formattedNow = 'Hoje às ' + now.toLocaleTimeString('pt-MZ', { hour: '2-digit', minute: '2-digit' });
+
+    // 1. Create Teacher Profile with ACTIVE status
+    const newTeacher: TeacherProfile = {
+      role: 'teacher',
+      id: `tch-${Date.now()}`,
+      name: activeTeacherName.trim(),
+      email: validatedInvite.email.toLowerCase(),
+      phone: activeTeacherPhone.trim(),
+      institution: validatedInvite.institution,
+      titleOrRank: 'Docente Convidado e Homologado',
+      specialties: validatedInvite.specialties,
+      nuitOrStaffId: activeTeacherStaffId.trim() || undefined,
+      status: 'ACTIVE',
+      invitedBy: validatedInvite.invitedByAdminEmail,
+      invitedAt: validatedInvite.createdAt,
+      activatedAt: formattedDate
+    };
+
+    // 2. Mark Invitation as USED
+    let currentInvites = invitations;
+    try {
+      const saved = localStorage.getItem('em_teacher_invitations');
+      if (saved) currentInvites = JSON.parse(saved);
+    } catch {}
+
+    const updatedInvites = currentInvites.map(inv => {
+      if (inv.id === validatedInvite.id) {
+        return {
+          ...inv,
+          status: 'USED' as const,
+          usedAt: formattedNow
+        };
+      }
+      return inv;
+    });
+
+    setInvitations(updatedInvites);
+    try {
+      localStorage.setItem('em_teacher_invitations', JSON.stringify(updatedInvites));
+    } catch (e) {
+      console.error(e);
+    }
+
+    // 3. Register Audit Log (Section 6)
+    const auditEntry: AuditLogEntry = {
+      id: `log-${Date.now()}`,
+      timestamp: formattedNow,
+      action: 'ATIVAÇÃO_CONTA_DOCENTE',
+      userEmail: validatedInvite.email,
+      adminResponsible: validatedInvite.invitedByAdminEmail,
+      affectedUserEmail: validatedInvite.email,
+      operationType: 'ATIVAR_DOCENTE_POR_CONVITE',
+      previousStatus: 'INVITED',
+      newStatus: 'ACTIVE',
+      details: `Docente ${activeTeacherName} (${validatedInvite.email}) ativou com sucesso o token único ${validatedInvite.token}. Acesso liberado ao Painel do Professor.`,
+      status: 'SUCESSO'
+    };
+
+    try {
+      const savedLogs = localStorage.getItem('em_system_audit_logs');
+      const parsedLogs: AuditLogEntry[] = savedLogs ? JSON.parse(savedLogs) : [];
+      localStorage.setItem('em_system_audit_logs', JSON.stringify([auditEntry, ...parsedLogs]));
+    } catch (e) {
+      console.error(e);
+    }
+
+    // 4. Save account and login
+    saveAccountToList(newTeacher);
+    onLogin(newTeacher);
+    onClose();
+  };
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/60 backdrop-blur-xs p-4 overflow-y-auto">
-      <div className="bg-white rounded-2xl max-w-2xl w-full border border-stone-200 shadow-2xl my-8 overflow-hidden animate-fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/70 backdrop-blur-sm p-2 sm:p-4 overflow-y-auto font-sans">
+      <div className="bg-white rounded-2xl max-w-2xl w-full border border-stone-200 shadow-2xl my-auto overflow-hidden animate-fade-in flex flex-col max-h-[92vh]">
         
         {/* Top Header */}
-        <div className="bg-emerald-950 text-white p-6 relative">
+        <div className="bg-emerald-950 text-white p-5 sm:p-6 relative shrink-0">
           <button
             onClick={onClose}
             className="absolute top-5 right-5 text-emerald-300 hover:text-white p-1 rounded-lg hover:bg-emerald-900 transition"
@@ -174,47 +345,60 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </div>
 
           <h2 className="text-xl sm:text-2xl font-serif font-bold text-white tracking-tight">
-            Selecione o Tipo de Cadastro
+            Autenticação & Registo Académico
           </h2>
           <p className="text-xs sm:text-sm text-emerald-200/90 mt-1">
-            Plataforma adaptada com módulos distintos para estudantes preparandos e professores elaboradores.
+            Registo público exclusivo para estudantes. O acesso docente é rigorosamente gerido por convite administrativo.
           </p>
         </div>
 
         {/* Mode Switcher Tabs */}
-        <div className="flex border-b border-stone-200 bg-stone-50 px-6 pt-3 text-xs font-semibold">
+        <div className="flex border-b border-stone-200 bg-stone-50 px-4 sm:px-6 pt-3 text-xs font-semibold shrink-0 gap-1 overflow-x-auto no-scrollbar">
           <button
             type="button"
-            onClick={() => setMode('register')}
-            className={`pb-3 px-4 flex items-center space-x-2 border-b-2 transition ${
+            onClick={() => { setMode('register'); setErrorMsg(null); }}
+            className={`pb-3 px-3 sm:px-4 flex items-center space-x-2 border-b-2 transition whitespace-nowrap cursor-pointer ${
               mode === 'register'
                 ? 'border-emerald-800 text-emerald-900 font-bold'
                 : 'border-transparent text-stone-500 hover:text-stone-800'
             }`}
           >
             <UserPlus className="w-4 h-4" />
-            <span>Novo Cadastro (Aluno / Professor)</span>
+            <span>Novo Cadastro (Aluno)</span>
           </button>
 
           <button
             type="button"
-            onClick={() => setMode('switch')}
-            className={`pb-3 px-4 flex items-center space-x-2 border-b-2 transition ${
+            onClick={() => { setMode('accept_invite'); setErrorMsg(null); }}
+            className={`pb-3 px-3 sm:px-4 flex items-center space-x-2 border-b-2 transition whitespace-nowrap cursor-pointer ${
+              mode === 'accept_invite'
+                ? 'border-amber-600 text-amber-900 font-bold'
+                : 'border-transparent text-stone-500 hover:text-stone-800'
+            }`}
+          >
+            <KeyRound className="w-4 h-4 text-amber-600" />
+            <span>Ativar Convite Docente</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => { setMode('switch'); setErrorMsg(null); }}
+            className={`pb-3 px-3 sm:px-4 flex items-center space-x-2 border-b-2 transition whitespace-nowrap cursor-pointer ${
               mode === 'switch'
                 ? 'border-emerald-800 text-emerald-900 font-bold'
                 : 'border-transparent text-stone-500 hover:text-stone-800'
             }`}
           >
             <Users className="w-4 h-4" />
-            <span>Alternar Conta / Sessão ({allAccounts.length})</span>
+            <span>Alternar Conta ({allAccounts.length})</span>
           </button>
         </div>
 
         {/* ======================================================== */}
-        {/* VIEW 1: SWITCH REGISTERED ACCOUNTS */}
+        {/* VIEW 1: ALTERNAR CONTAS CADASTRADAS */}
         {/* ======================================================== */}
         {mode === 'switch' && (
-          <div className="p-6 space-y-6">
+          <div className="p-6 space-y-6 overflow-y-auto flex-1">
             <div className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 flex items-start space-x-3 text-xs text-amber-950">
               <ShieldCheck className="w-5 h-5 text-amber-800 shrink-0 mt-0.5" />
               <div>
@@ -225,35 +409,112 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </div>
             </div>
 
+            {/* Administrator Section */}
+            <div className="space-y-3">
+              <div className="flex items-center space-x-2 text-xs font-bold text-slate-800 uppercase tracking-wider">
+                <ShieldCheck className="w-4 h-4 text-rose-600" />
+                <span>Administração Central da Plataforma</span>
+              </div>
+
+              <div className="space-y-2">
+                <div
+                  className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition ${
+                    currentUser.role === 'admin'
+                      ? 'border-rose-400 bg-rose-50/50 ring-1 ring-rose-400/50'
+                      : 'border-stone-200 hover:border-slate-700 bg-white'
+                  }`}
+                >
+                  <div className="flex items-start space-x-3">
+                    <div className="w-9 h-9 rounded-xl bg-slate-900 text-white font-bold flex items-center justify-center shrink-0 border border-slate-700 text-sm">
+                      A
+                    </div>
+                    <div>
+                      <div className="flex items-center space-x-2">
+                        <span className="font-serif font-bold text-stone-900 text-sm">{initialAdminProfile.name}</span>
+                        <span className="bg-rose-100 text-rose-950 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase">
+                          Super Admin
+                        </span>
+                        {currentUser.role === 'admin' && (
+                          <span className="bg-emerald-800 text-white text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center space-x-1">
+                            <CheckCircle2 className="w-3 h-3" />
+                            <span>Conta Ativa</span>
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs text-stone-600 mt-0.5">
+                        {initialAdminProfile.title} · <span className="font-mono text-[11px] text-stone-500">{initialAdminProfile.email}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="shrink-0 self-end sm:self-auto">
+                    {currentUser.role === 'admin' ? (
+                      <span className="text-xs text-stone-400 italic font-medium px-3 py-1.5">
+                        Sessão Atual
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onLogin(initialAdminProfile);
+                          onClose();
+                        }}
+                        className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-bold transition shadow-xs flex items-center space-x-1.5 cursor-pointer"
+                      >
+                        <span>Entrar como Administrador</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+
             {/* Teacher Accounts Section */}
             <div className="space-y-3">
               <div className="flex items-center space-x-2 text-xs font-bold text-stone-700 uppercase tracking-wider">
                 <BookOpen className="w-4 h-4 text-emerald-800" />
-                <span>Professores Cadastrados</span>
+                <span>Professores Cadastrados (Acesso por Convite)</span>
               </div>
 
               <div className="space-y-2">
                 {allAccounts.filter(a => a.role === 'teacher').map((acc) => {
                   const tch = acc as TeacherProfile;
                   const isCurrent = currentUser.id === tch.id;
+                  const status = (tch.status || 'ACTIVE').toUpperCase();
+                  const isSuspended = status === 'SUSPENDED';
+                  const isRevoked = status === 'REVOKED';
+
                   return (
                     <div
                       key={tch.id}
                       className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition ${
                         isCurrent
                           ? 'border-amber-400 bg-amber-50/50 ring-1 ring-amber-400/50'
+                          : isSuspended || isRevoked
+                          ? 'border-rose-200 bg-rose-50/30'
                           : 'border-stone-200 hover:border-emerald-700 bg-white'
                       }`}
                     >
                       <div className="flex items-start space-x-3">
-                        <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-900 font-bold flex items-center justify-center shrink-0 border border-amber-200 text-sm">
+                        <div className={`w-9 h-9 rounded-xl font-bold flex items-center justify-center shrink-0 border text-sm ${
+                          isSuspended || isRevoked
+                            ? 'bg-rose-100 text-rose-900 border-rose-300'
+                            : 'bg-amber-100 text-amber-900 border-amber-200'
+                        }`}>
                           {tch.name.charAt(0)}
                         </div>
                         <div>
                           <div className="flex items-center space-x-2">
                             <span className="font-serif font-bold text-stone-900 text-sm">{tch.name}</span>
-                            <span className="bg-amber-200/80 text-amber-950 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase">
-                              Professor
+                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase ${
+                              isSuspended
+                                ? 'bg-amber-200 text-amber-950'
+                                : isRevoked
+                                ? 'bg-rose-200 text-rose-950'
+                                : 'bg-emerald-100 text-emerald-950'
+                            }`}>
+                              {status}
                             </span>
                             {isCurrent && (
                               <span className="bg-emerald-800 text-white text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center space-x-1">
@@ -286,7 +547,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                               onLogin(tch);
                               onClose();
                             }}
-                            className="px-4 py-2 bg-emerald-850 hover:bg-emerald-950 text-white rounded-lg text-xs font-bold transition shadow-xs flex items-center space-x-1.5"
+                            className={`px-4 py-2 rounded-lg text-xs font-bold transition shadow-xs flex items-center space-x-1.5 cursor-pointer ${
+                              isSuspended || isRevoked
+                                ? 'bg-stone-800 hover:bg-stone-900 text-white'
+                                : 'bg-amber-600 hover:bg-amber-700 text-white'
+                            }`}
                           >
                             <span>Entrar como Professor</span>
                             <ArrowRight className="w-3.5 h-3.5" />
@@ -300,10 +565,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </div>
 
             {/* Student Accounts Section */}
-            <div className="space-y-3 pt-2">
+            <div className="space-y-3">
               <div className="flex items-center space-x-2 text-xs font-bold text-stone-700 uppercase tracking-wider">
                 <GraduationCap className="w-4 h-4 text-emerald-800" />
-                <span>Alunos Cadastrados</span>
+                <span>Estudantes Cadastrados</span>
               </div>
 
               <div className="space-y-2">
@@ -342,6 +607,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                           <div className="text-[11px] text-stone-500 font-mono mt-0.5">
                             {std.email}
                           </div>
+                          <div className="flex items-center space-x-1.5 mt-1 text-[11px]">
+                            <span className="text-stone-500 font-medium">Disciplinas:</span>
+                            <span className="bg-emerald-100/70 text-emerald-950 font-semibold px-2 py-0.5 rounded border border-emerald-200">
+                              {(std.enrolledSubjects || ['Matemática']).join(', ')}
+                            </span>
+                          </div>
                         </div>
                       </div>
 
@@ -357,7 +628,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                               onLogin(std);
                               onClose();
                             }}
-                            className="px-4 py-2 bg-emerald-850 hover:bg-emerald-950 text-white rounded-lg text-xs font-bold transition shadow-xs flex items-center space-x-1.5"
+                            className="px-4 py-2 bg-emerald-850 hover:bg-emerald-950 text-white rounded-lg text-xs font-bold transition shadow-xs flex items-center space-x-1.5 cursor-pointer"
                           >
                             <span>Entrar como Aluno</span>
                             <ArrowRight className="w-3.5 h-3.5" />
@@ -370,21 +641,82 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </div>
             </div>
 
+            {/* Visitor / Demo Section */}
+            <div className="space-y-3">
+              <div className="flex items-center space-x-2 text-xs font-bold text-sky-800 uppercase tracking-wider">
+                <Eye className="w-4 h-4 text-sky-700" />
+                <span>Modo Visitante (Acesso Demonstrativo)</span>
+              </div>
+
+              <div className="space-y-2">
+                <div
+                  className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition ${
+                    currentUser.role === 'visitor'
+                      ? 'border-sky-400 bg-sky-50/50 ring-1 ring-sky-400/50'
+                      : 'border-stone-200 hover:border-sky-600 bg-white'
+                  }`}
+                >
+                  <div className="flex items-start space-x-3">
+                    <div className="w-9 h-9 rounded-xl bg-sky-100 text-sky-800 font-bold flex items-center justify-center shrink-0 border border-sky-200 text-sm">
+                      <Compass className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="flex items-center space-x-2">
+                        <span className="font-serif font-bold text-stone-900 text-sm">{initialVisitorProfile.name}</span>
+                        <span className="bg-sky-100 text-sky-950 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase">
+                          Visitante
+                        </span>
+                        {currentUser.role === 'visitor' && (
+                          <span className="bg-sky-800 text-white text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center space-x-1">
+                            <CheckCircle2 className="w-3 h-3" />
+                            <span>Modo Ativo</span>
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs text-stone-600 mt-0.5">
+                        Exploração de Universidades Moçambicanas e Matrizes Curriculares sem registo obrigatório prévio.
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="shrink-0 self-end sm:self-auto">
+                    {currentUser.role === 'visitor' ? (
+                      <span className="text-xs text-stone-400 italic font-medium px-3 py-1.5">
+                        Sessão Atual
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onLogin(initialVisitorProfile);
+                          onClose();
+                        }}
+                        className="px-4 py-2 bg-sky-700 hover:bg-sky-800 text-white rounded-lg text-xs font-bold transition shadow-xs flex items-center space-x-1.5 cursor-pointer"
+                      >
+                        <span>Explorar como Visitante</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+
             {/* Bottom Actions in Switch Mode */}
             <div className="pt-4 border-t border-stone-200 flex justify-between items-center">
               <button
                 type="button"
                 onClick={() => setMode('register')}
-                className="px-4 py-2 border border-emerald-800 text-emerald-900 hover:bg-emerald-50 rounded-lg text-xs font-bold transition flex items-center space-x-1.5"
+                className="px-4 py-2 border border-emerald-800 text-emerald-900 hover:bg-emerald-50 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer"
               >
                 <UserPlus className="w-3.5 h-3.5" />
-                <span>+ Cadastrar Outra Conta</span>
+                <span>+ Novo Registo de Aluno</span>
               </button>
 
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 border border-stone-300 text-stone-700 hover:bg-stone-50 rounded-lg text-xs font-medium"
+                className="px-4 py-2 border border-stone-300 text-stone-700 hover:bg-stone-50 rounded-lg text-xs font-medium cursor-pointer"
               >
                 Fechar
               </button>
@@ -393,397 +725,453 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         )}
 
         {/* ======================================================== */}
-        {/* VIEW 2: REGISTER NEW ACCOUNT */}
+        {/* VIEW 2: REGISTO PÚBLICO — EXCLUSIVO PARA ESTUDANTES */}
         {/* ======================================================== */}
         {mode === 'register' && (
-          <>
-            {/* Role Selector Tabs */}
-            <div className="p-6 pb-2">
-              <div className="grid grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => setSelectedRole('student')}
-                  className={`p-4 rounded-xl border text-left transition-all relative flex flex-col justify-between ${
-                    selectedRole === 'student'
-                      ? 'border-emerald-700 bg-emerald-50/80 ring-2 ring-emerald-700/20 shadow-xs'
-                      : 'border-stone-200 hover:border-stone-300 hover:bg-stone-50'
-                  }`}
-                >
-                  <div className="flex items-start justify-between">
-                    <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${
-                      selectedRole === 'student' ? 'bg-emerald-800 text-white' : 'bg-stone-100 text-stone-600'
-                    }`}>
-                      <GraduationCap className="w-5 h-5" />
-                    </div>
-                    {selectedRole === 'student' && (
-                      <span className="bg-emerald-800 text-white text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">
-                        Selecionado
-                      </span>
-                    )}
-                  </div>
-                  <div className="mt-3">
-                    <div className="font-serif font-bold text-base text-stone-900">Cadastro de Aluno</div>
-                    <div className="text-xs text-stone-600 mt-0.5">
-                      Acesso a simulados cronometrados, diagnósticos individuais, notas privadas e metas de admissão.
-                    </div>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setSelectedRole('teacher')}
-                  className={`p-4 rounded-xl border text-left transition-all relative flex flex-col justify-between ${
-                    selectedRole === 'teacher'
-                      ? 'border-emerald-700 bg-emerald-50/80 ring-2 ring-emerald-700/20 shadow-xs'
-                      : 'border-stone-200 hover:border-stone-300 hover:bg-stone-50'
-                  }`}
-                >
-                  <div className="flex items-start justify-between">
-                    <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${
-                      selectedRole === 'teacher' ? 'bg-emerald-800 text-white' : 'bg-stone-100 text-stone-600'
-                    }`}>
-                      <BookOpen className="w-5 h-5" />
-                    </div>
-                    {selectedRole === 'teacher' && (
-                      <span className="bg-emerald-800 text-white text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">
-                        Selecionado
-                      </span>
-                    )}
-                  </div>
-                  <div className="mt-3">
-                    <div className="font-serif font-bold text-base text-stone-900">Cadastro de Professor</div>
-                    <div className="text-xs text-stone-600 mt-0.5">
-                      Área docente exclusiva para upload de exames, manuais teóricos e vídeo aulas próprias com tema e disciplina.
-                    </div>
-                  </div>
-                </button>
-              </div>
-            </div>
-
-            {/* Registration Form */}
-            <form onSubmit={handleSubmit} className="p-6 pt-3 space-y-4">
-          {errorMsg && (
-            <div className="bg-rose-50 border border-rose-200 text-rose-800 text-xs p-3 rounded-lg flex items-center space-x-2">
-              <span className="font-bold">Atenção:</span>
-              <span>{errorMsg}</span>
-            </div>
-          )}
-
-          {/* ======================================================== */}
-          {/* STUDENT FIELDS */}
-          {/* ======================================================== */}
-          {selectedRole === 'student' && (
-            <div className="space-y-4">
-              <div className="bg-stone-50 p-3 rounded-lg border border-stone-200 text-xs text-stone-700 flex items-center space-x-2">
-                <UserCheck className="w-4 h-4 text-emerald-800 shrink-0" />
-                <span>
-                  O perfil de aluno configura o acompanhamento personalizado das suas notas de corte e exames de treino.
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-stone-800">Nome Completo do Aluno *</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="Ex: Armando Cossa"
-                    value={studentName}
-                    onChange={(e) => setStudentName(e.target.value)}
-                    className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-stone-800">E-mail Académico ou Pessoal *</label>
-                  <input
-                    type="email"
-                    required
-                    placeholder="aluno@exemplo.ac.mz"
-                    value={studentEmail}
-                    onChange={(e) => setStudentEmail(e.target.value)}
-                    className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-stone-800">Telefone / Contacto M-Pesa / e-Mola</label>
-                  <input
-                    type="text"
-                    placeholder="+258 84 000 0000"
-                    value={studentPhone}
-                    onChange={(e) => setStudentPhone(e.target.value)}
-                    className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-stone-800">Província de Residência</label>
-                  <select
-                    value={studentProvince}
-                    onChange={(e) => setStudentProvince(e.target.value)}
-                    className="w-full text-xs p-2.5 border border-stone-300 rounded-lg bg-white focus:outline-hidden focus:border-emerald-800"
-                  >
-                    {MOZ_PROVINCES.map(prov => (
-                      <option key={prov} value={prov}>{prov}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-stone-800">Universidade Alvo *</label>
-                  <select
-                    value={studentUniversity}
-                    onChange={(e) => setStudentUniversity(e.target.value)}
-                    className="w-full text-xs p-2.5 border border-stone-300 rounded-lg bg-white focus:outline-hidden focus:border-emerald-800"
-                  >
-                    {UNIVERSITIES.map(u => (
-                      <option key={u.code} value={u.name}>{u.name} ({u.code})</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-stone-800">Curso Pretendido *</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="Ex: Engenharia Informática, Medicina Geral, Direito..."
-                    value={studentCourse}
-                    onChange={(e) => setStudentCourse(e.target.value)}
-                    className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-stone-800">Escola Secundária de Origem</label>
-                  <input
-                    type="text"
-                    placeholder="Ex: ESG Josina Machel, Francisco Manyanga"
-                    value={studentSchool}
-                    onChange={(e) => setStudentSchool(e.target.value)}
-                    className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-stone-800">Ano do Exame</label>
-                  <input
-                    type="number"
-                    min="2024"
-                    max="2030"
-                    value={studentYear}
-                    onChange={(e) => setStudentYear(Number(e.target.value))}
-                    className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-stone-800">Meta de Corte (0 a 20)</label>
-                  <input
-                    type="number"
-                    step="0.5"
-                    min="10"
-                    max="20"
-                    value={studentCutoffScore}
-                    onChange={(e) => setStudentCutoffScore(Number(e.target.value))}
-                    className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800"
-                  />
-                </div>
-              </div>
-
-              {/* Disciplinas em que se inscreve */}
-              <div className="space-y-1.5 pt-1 border-t border-stone-100">
-                <label className="text-xs font-bold text-stone-800 flex items-center justify-between">
-                  <span>Disciplinas em que se Inscreve para Acompanhamento e Avaliação *</span>
-                  <span className="text-[11px] font-normal text-emerald-800 font-semibold">
-                    {studentSubjects.length} selecionada(s)
-                  </span>
-                </label>
-                <p className="text-[11px] text-stone-500">
-                  Importante: <strong>O professor só avalia e tem contacto com os alunos inscritos na sua disciplina</strong>. Selecione as matérias do seu exame de admissão:
-                </p>
-                <div className="flex flex-wrap gap-2 pt-1">
-                  {SUBJECTS.map(sub => {
-                    const isSelected = studentSubjects.includes(sub);
-                    return (
-                      <button
-                        key={sub}
-                        type="button"
-                        onClick={() => toggleStudentSubject(sub)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition flex items-center space-x-1.5 ${
-                          isSelected
-                            ? 'bg-emerald-850 text-white border-emerald-950 shadow-2xs'
-                            : 'bg-stone-50 text-stone-700 border-stone-200 hover:bg-stone-100'
-                        }`}
-                      >
-                        {isSelected && <CheckCircle2 className="w-3.5 h-3.5 text-amber-300" />}
-                        <span>{sub}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* ======================================================== */}
-          {/* TEACHER FIELDS */}
-          {/* ======================================================== */}
-          {selectedRole === 'teacher' && (
-            <div className="space-y-4">
-              <div className="bg-amber-50 p-3 rounded-lg border border-amber-200 text-xs text-amber-900 flex items-center space-x-2">
-                <BookOpen className="w-4 h-4 text-amber-800 shrink-0" />
-                <span>
-                  O perfil de professor desbloqueia o <strong>Painel Docente</strong> com ferramentas para criar novas questões comentadas, elaborar manuais didácticos e gerir turmas de preparação.
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-stone-800">Nome do Docente / Professor *</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="Ex: Prof. Dr. Alberto Mabjaia"
-                    value={teacherName}
-                    onChange={(e) => setTeacherName(e.target.value)}
-                    className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-stone-800">E-mail Institucional ou Profissional *</label>
-                  <input
-                    type="email"
-                    required
-                    placeholder="docente@universidade.ac.mz"
-                    value={teacherEmail}
-                    onChange={(e) => setTeacherEmail(e.target.value)}
-                    className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-stone-800">Instituição de Ensino / Faculdade *</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="Ex: Faculdade de Ciências - UEM / ESG Polana"
-                    value={teacherInstitution}
-                    onChange={(e) => setTeacherInstitution(e.target.value)}
-                    className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-stone-800">Cargo / Titulação Académica</label>
-                  <input
-                    type="text"
-                    placeholder="Ex: Mestre em Ensino de Física, Professor Assistente"
-                    value={teacherRank}
-                    onChange={(e) => setTeacherRank(e.target.value)}
-                    className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-stone-800">Disciplinas de Especialidade (selecione as que leciona):</label>
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {SUBJECTS.map(sub => {
-                    const isChecked = teacherSpecialties.includes(sub);
-                    return (
-                      <button
-                        type="button"
-                        key={sub}
-                        onClick={() => toggleSpecialty(sub)}
-                        className={`px-3 py-1 text-xs rounded-full border transition ${
-                          isChecked
-                            ? 'bg-emerald-800 text-white border-emerald-900 font-semibold'
-                            : 'bg-stone-50 text-stone-700 border-stone-200 hover:border-stone-300'
-                        }`}
-                      >
-                        {isChecked && '✓ '}
-                        {sub}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-stone-800">Contacto Directo (WhatsApp / Chamada)</label>
-                  <input
-                    type="text"
-                    placeholder="+258 82 000 0000"
-                    value={teacherPhone}
-                    onChange={(e) => setTeacherPhone(e.target.value)}
-                    className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-stone-800">NUIT ou Nº Mecanográfico / Registro</label>
-                  <input
-                    type="text"
-                    placeholder="Ex: 104882910"
-                    value={teacherStaffId}
-                    onChange={(e) => setTeacherStaffId(e.target.value)}
-                    className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-stone-800">Biografia Académica & Experiência com Admissões</label>
-                <textarea
-                  rows={2}
-                  placeholder="Descreva a sua experiência docente e preparação para exames de admissão..."
-                  value={teacherBio}
-                  onChange={(e) => setTeacherBio(e.target.value)}
-                  className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800 resize-none"
-                />
-              </div>
-            </div>
-          )}
-
-          {/* Action Buttons */}
-          <div className="pt-4 border-t border-stone-200 flex flex-col sm:flex-row items-center justify-between gap-3">
-            <div className="text-[11px] text-stone-500 text-center sm:text-left">
-              Os dados de cadastro são preservados em armazenamento local seguro.
-            </div>
-
-            <div className="flex items-center space-x-2 w-full sm:w-auto">
-              <button
-                type="button"
-                onClick={onClose}
-                className="flex-1 sm:flex-none px-4 py-2 border border-stone-300 text-stone-700 hover:bg-stone-50 rounded-lg text-xs font-medium"
-              >
-                Cancelar
-              </button>
+          <form onSubmit={handleStudentSubmit} className="flex flex-col flex-1 overflow-hidden">
+            <div className="p-6 space-y-4 overflow-y-auto flex-1">
               
-              <button
-                type="submit"
-                className="flex-1 sm:flex-none px-6 py-2 bg-emerald-850 hover:bg-emerald-950 text-white rounded-lg text-xs font-bold shadow-xs flex items-center justify-center space-x-1.5 transition"
-              >
-                <span>Concluir Cadastro ({selectedRole === 'student' ? 'Aluno' : 'Professor'})</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
+              {/* Mandatory Policy Banner */}
+              <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 flex items-start space-x-3 text-xs text-emerald-950">
+                <GraduationCap className="w-5 h-5 text-emerald-800 shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-bold block">Registo Público Oficial de Alunos</span>
+                  <span className="text-emerald-900/90 leading-relaxed">
+                    O registo público do Exame Master destina-se <strong>exclusivamente a estudantes e candidatos</strong>.
+                    Caso seja um docente convidado por um administrador, active a sua conta através da aba <strong className="text-amber-800 cursor-pointer underline" onClick={() => setMode('accept_invite')}>Ativar Convite Docente</strong>.
+                  </span>
+                </div>
+              </div>
+
+              {errorMsg && (
+                <div className="bg-rose-50 border border-rose-200 text-rose-800 p-3 rounded-xl text-xs flex items-center space-x-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+                  <span>{errorMsg}</span>
+                </div>
+              )}
+
+              {/* Student Personal Data */}
+              <div className="space-y-3">
+                <div className="text-xs font-bold text-stone-500 uppercase tracking-wider">Identificação do Estudante</div>
+                
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-stone-800">Nome Completo *</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Ex: Armando Cossa"
+                      value={studentName}
+                      onChange={(e) => setStudentName(e.target.value)}
+                      className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-stone-800">Endereço de E-mail *</label>
+                    <input
+                      type="email"
+                      required
+                      placeholder="seu.email@exemplo.com"
+                      value={studentEmail}
+                      onChange={(e) => setStudentEmail(e.target.value)}
+                      className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800 font-mono"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-stone-800">Palavra-passe de Acesso *</label>
+                    <input
+                      type="password"
+                      required
+                      placeholder="••••••••"
+                      value={studentPassword}
+                      onChange={(e) => setStudentPassword(e.target.value)}
+                      className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-stone-800">Confirmar Palavra-passe *</label>
+                    <input
+                      type="password"
+                      required
+                      placeholder="••••••••"
+                      value={studentConfirmPassword}
+                      onChange={(e) => setStudentConfirmPassword(e.target.value)}
+                      className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-stone-800">Contacto Móvel (Opcional)</label>
+                    <input
+                      type="text"
+                      placeholder="+258 84 000 0000"
+                      value={studentPhone}
+                      onChange={(e) => setStudentPhone(e.target.value)}
+                      className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800 font-mono"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-stone-800">Província de Candidatura</label>
+                    <select
+                      value={studentProvince}
+                      onChange={(e) => setStudentProvince(e.target.value)}
+                      className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800 bg-white"
+                    >
+                      {MOZ_PROVINCES.map(p => (
+                        <option key={p} value={p}>{p}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              {/* Student Academic Target */}
+              <div className="space-y-3 pt-2 border-t border-stone-200">
+                <div className="text-xs font-bold text-stone-500 uppercase tracking-wider">Metas Universitárias & Admissão</div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-stone-800">Universidade Pretendida *</label>
+                    <select
+                      value={studentUniversity}
+                      onChange={(e) => setStudentUniversity(e.target.value)}
+                      className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800 bg-white"
+                    >
+                      {UNIVERSITIES.map(u => (
+                        <option key={u.code} value={u.name}>{u.name} ({u.code})</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-stone-800">Curso Pretendido *</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Ex: Engenharia Informática, Medicina, Direito"
+                      value={studentCourse}
+                      onChange={(e) => setStudentCourse(e.target.value)}
+                      className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-stone-800">Ano de Candidatura</label>
+                    <input
+                      type="number"
+                      value={studentYear}
+                      onChange={(e) => setStudentYear(Number(e.target.value))}
+                      className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800 font-mono"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-stone-800">Nota de Corte Meta (Valores)</label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="10"
+                      max="20"
+                      value={studentCutoffScore}
+                      onChange={(e) => setStudentCutoffScore(Number(e.target.value))}
+                      className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800 font-mono"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-stone-800">Disciplinas de Estudo (selecione as do seu exame):</label>
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {SUBJECTS.map(sub => {
+                      const isChecked = studentSubjects.includes(sub);
+                      return (
+                        <button
+                          type="button"
+                          key={sub}
+                          onClick={() => toggleStudentSubject(sub)}
+                          className={`px-3 py-1 text-xs rounded-full border transition cursor-pointer ${
+                            isChecked
+                              ? 'bg-emerald-800 text-white border-emerald-900 font-semibold'
+                              : 'bg-stone-50 text-stone-700 border-stone-200 hover:border-stone-300'
+                          }`}
+                        >
+                          {isChecked && '✓ '}
+                          {sub}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+            </div>
+
+            {/* STICKY ACTION FOOTER: ALWAYS VISIBLE AND HIGH CONTRAST */}
+            <div className="shrink-0 bg-white border-t border-stone-200 px-5 sm:px-6 py-4 shadow-lg flex flex-col sm:flex-row items-center justify-between gap-3 z-20">
+              <div className="text-xs text-stone-600 text-center sm:text-left flex items-center space-x-1.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+                <span>Perfil de Aluno oficial ativado com armazenamento local.</span>
+              </div>
+
+              <div className="flex items-center space-x-3 w-full sm:w-auto">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="flex-1 sm:flex-none px-4 py-2.5 border border-stone-300 text-stone-800 hover:bg-stone-100 rounded-xl text-xs font-semibold transition cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                
+                <button
+                  type="submit"
+                  className="flex-1 sm:flex-none px-7 py-3 bg-emerald-800 hover:bg-emerald-900 active:scale-[0.98] text-white rounded-xl text-sm font-bold shadow-md ring-2 ring-emerald-600/30 flex items-center justify-center space-x-2 transition cursor-pointer"
+                >
+                  <span className="text-white font-bold text-sm tracking-wide">
+                    Concluir Cadastro (Aluno)
+                  </span>
+                  <ArrowRight className="w-4 h-4 text-white stroke-[2.5]" />
+                </button>
+              </div>
+            </div>
+          </form>
+        )}
+
+        {/* ======================================================== */}
+        {/* VIEW 3: ATIVAR CONVITE DOCENTE (PROCESSO DE CONVITE SEÇÃO 2) */}
+        {/* ======================================================== */}
+        {mode === 'accept_invite' && (
+          <div className="flex flex-col flex-1 overflow-hidden">
+            <div className="p-6 space-y-5 overflow-y-auto flex-1">
+              
+              {/* Process of Invitation Banner */}
+              <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-start space-x-3 text-xs text-amber-950">
+                <KeyRound className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <span className="font-bold text-sm block">Ativação Controlada de Professores</span>
+                  <p className="leading-relaxed text-amber-900/90">
+                    O acesso ao Painel Docente é reservado exclusivamente a professores autorizados pela administração central do Exame Master.
+                    Introduza abaixo o <strong>Token de Utilização Única</strong> que recebeu por convite institucional.
+                  </p>
+                </div>
+              </div>
+
+              {inviteTokenError && (
+                <div className="bg-rose-50 border border-rose-200 text-rose-800 p-3 rounded-xl text-xs flex items-center space-x-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+                  <span>{inviteTokenError}</span>
+                </div>
+              )}
+
+              {errorMsg && (
+                <div className="bg-rose-50 border border-rose-200 text-rose-800 p-3 rounded-xl text-xs flex items-center space-x-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+                  <span>{errorMsg}</span>
+                </div>
+              )}
+
+              {/* Step 1: Input & Validate Token */}
+              {!validatedInvite ? (
+                <div className="space-y-4 bg-stone-50 p-5 rounded-2xl border border-stone-200">
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-stone-800 block">
+                      Token de Convite Administrativo *
+                    </label>
+                    <div className="flex items-center space-x-2">
+                      <input
+                        type="text"
+                        placeholder="Ex: MZ-PROF-LANGA-8821"
+                        value={inviteTokenInput}
+                        onChange={(e) => setInviteTokenInput(e.target.value.toUpperCase())}
+                        className="flex-1 text-sm p-3 border border-stone-300 rounded-xl font-mono uppercase font-bold text-slate-900 focus:outline-hidden focus:border-amber-600"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => validateToken(inviteTokenInput)}
+                        className="px-5 py-3 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition shadow-xs cursor-pointer flex items-center space-x-1.5 shrink-0"
+                      >
+                        <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                        <span>Validar Token</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="text-[11px] text-stone-500 leading-relaxed">
+                    Exemplos de tokens simulados ativos no sistema:
+                    <span className="font-mono bg-white px-2 py-0.5 rounded border border-stone-200 ml-1 font-bold text-stone-700">MZ-PROF-LANGA-8821</span> ou 
+                    <span className="font-mono bg-white px-2 py-0.5 rounded border border-stone-200 ml-1 font-bold text-stone-700">MZ-PROF-LURIO-4319</span>.
+                  </div>
+                </div>
+              ) : (
+                /* Step 2: Fill Account Credentials with Pre-Authorized Invitation */
+                <form id="teacher-activation-form" onSubmit={handleTeacherActivationSubmit} className="space-y-4 animate-fade-in">
+                  
+                  {/* Validated Banner */}
+                  <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 flex items-center justify-between text-xs text-emerald-950">
+                    <div className="flex items-center space-x-2">
+                      <CheckCircle2 className="w-5 h-5 text-emerald-700" />
+                      <div>
+                        <span className="font-bold block">Token Válido & Homologado</span>
+                        <span className="text-emerald-800">Convidado por {validatedInvite.invitedByAdminEmail}</span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setValidatedInvite(null)}
+                      className="text-stone-500 hover:text-stone-800 text-xs underline cursor-pointer"
+                    >
+                      Trocar Token
+                    </button>
+                  </div>
+
+                  <div className="space-y-3 bg-stone-50/70 p-4 rounded-xl border border-stone-200">
+                    <div className="text-xs font-bold text-stone-500 uppercase tracking-wider">
+                      Dados Pré-Autorizados pela Administração
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                      <div>
+                        <span className="text-stone-500 block mb-0.5">E-mail Institucional Autorizado:</span>
+                        <span className="font-mono font-bold text-stone-900 bg-white p-2 rounded-lg border border-stone-200 block truncate">
+                          {validatedInvite.email}
+                        </span>
+                      </div>
+
+                      <div>
+                        <span className="text-stone-500 block mb-0.5">Instituição Homologada:</span>
+                        <span className="font-semibold text-stone-900 bg-white p-2 rounded-lg border border-stone-200 block truncate">
+                          {validatedInvite.institution}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div>
+                      <span className="text-stone-500 text-xs block mb-1">Disciplinas Autorizadas:</span>
+                      <div className="flex flex-wrap gap-1">
+                        {validatedInvite.specialties.map(s => (
+                          <span key={s} className="bg-emerald-100 text-emerald-900 font-bold px-2.5 py-0.5 rounded-full text-xs border border-emerald-300">
+                            ✓ {s}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Fill Personal Credentials */}
+                  <div className="space-y-3">
+                    <div className="text-xs font-bold text-stone-500 uppercase tracking-wider">
+                      Definição de Credenciais do Docente
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-xs font-bold text-stone-800">Nome Completo do Professor *</label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="Ex: Prof. Dr. Patrício Langa"
+                        value={activeTeacherName}
+                        onChange={(e) => setActiveTeacherName(e.target.value)}
+                        className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <label className="text-xs font-bold text-stone-800">Palavra-passe Docente *</label>
+                        <input
+                          type="password"
+                          required
+                          placeholder="••••••••"
+                          value={activeTeacherPassword}
+                          onChange={(e) => setActiveTeacherPassword(e.target.value)}
+                          className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="text-xs font-bold text-stone-800">Confirmar Palavra-passe *</label>
+                        <input
+                          type="password"
+                          required
+                          placeholder="••••••••"
+                          value={activeTeacherConfirmPassword}
+                          onChange={(e) => setActiveTeacherConfirmPassword(e.target.value)}
+                          className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <label className="text-xs font-bold text-stone-800">Contacto Directo (WhatsApp / Chamada)</label>
+                        <input
+                          type="text"
+                          placeholder="+258 84 000 0000"
+                          value={activeTeacherPhone}
+                          onChange={(e) => setActiveTeacherPhone(e.target.value)}
+                          className="w-full text-xs p-2.5 border border-stone-300 rounded-lg font-mono"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="text-xs font-bold text-stone-800">NUIT ou Nº Mecanográfico / Registro</label>
+                        <input
+                          type="text"
+                          placeholder="Ex: 304918274"
+                          value={activeTeacherStaffId}
+                          onChange={(e) => setActiveTeacherStaffId(e.target.value)}
+                          className="w-full text-xs p-2.5 border border-stone-300 rounded-lg font-mono"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                </form>
+              )}
+
+            </div>
+
+            {/* Sticky Action Footer for Teacher Activation */}
+            <div className="shrink-0 bg-white border-t border-stone-200 px-5 sm:px-6 py-4 shadow-lg flex flex-col sm:flex-row items-center justify-between gap-3 z-20">
+              <div className="text-xs text-stone-600 text-center sm:text-left flex items-center space-x-1.5">
+                <ShieldCheck className="w-4 h-4 text-amber-700 shrink-0" />
+                <span>Atribuição exclusiva do perfil teacher com estado ACTIVE.</span>
+              </div>
+
+              <div className="flex items-center space-x-3 w-full sm:w-auto">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="flex-1 sm:flex-none px-4 py-2.5 border border-stone-300 text-stone-800 hover:bg-stone-100 rounded-xl text-xs font-semibold transition cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                
+                {validatedInvite && (
+                  <button
+                    type="submit"
+                    form="teacher-activation-form"
+                    className="flex-1 sm:flex-none px-7 py-3 bg-amber-600 hover:bg-amber-700 active:scale-[0.98] text-white rounded-xl text-sm font-bold shadow-md ring-2 ring-amber-500/30 flex items-center justify-center space-x-2 transition cursor-pointer"
+                  >
+                    <span className="text-white font-bold text-sm tracking-wide">
+                      Concluir Cadastro & Ativar Painel
+                    </span>
+                    <ArrowRight className="w-4 h-4 text-white stroke-[2.5]" />
+                  </button>
+                )}
+              </div>
             </div>
           </div>
-        </form>
-        </>
-      )}
+        )}
 
       </div>
     </div>

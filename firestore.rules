@@ -1,0 +1,114 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper functions for Role-Based Access Control (RBAC)
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && (
+        request.auth.token.role == 'admin' ||
+        get(/databases/database/documents/admins/$(request.auth.uid)).data.role == 'admin'
+      );
+    }
+
+    function isTeacher() {
+      return isAuthenticated() && (
+        request.auth.token.role == 'teacher' ||
+        get(/databases/database/documents/teachers/$(request.auth.uid)).data.role == 'teacher'
+      );
+    }
+
+    function isActiveTeacher() {
+      return isTeacher() && 
+        get(/databases/database/documents/teachers/$(request.auth.uid)).data.status == 'ACTIVE';
+    }
+
+    function isStudent() {
+      return isAuthenticated() && (
+        request.auth.token.role == 'student' ||
+        request.auth.token.role == null
+      );
+    }
+
+    // -----------------------------------------------------------------
+    // 1. REGISTO PÚBLICO DE ESTUDANTES
+    // Regra: Registo público restrito a estudantes. Proibido atribuir
+    // a si próprio o papel de professor ou administrador.
+    // -----------------------------------------------------------------
+    match /users/{userId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() &&
+        request.auth.uid == userId &&
+        request.resource.data.role == 'student';
+      allow update: if isAuthenticated() &&
+        request.auth.uid == userId &&
+        request.resource.data.role == resource.data.role; // Imutabilidade de role pelo próprio utilizador
+      allow delete: if isAdmin();
+    }
+
+    // -----------------------------------------------------------------
+    // 2. CONVITES DE PROFESSORES (ADMINISTRATIVO)
+    // Regra: Apenas administradores podem criar, editar, revogar convites.
+    // Leitura permitida por token seguro durante validação.
+    // -----------------------------------------------------------------
+    match /invitations/{invitationId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+
+    // -----------------------------------------------------------------
+    // 3. REGISTO E STATUS DE PROFESSORES
+    // Regra: Apenas administradores e Cloud Functions com Firebase Admin SDK
+    // podem atribuir role: 'teacher' e gerir estados (INVITED, PENDING, ACTIVE, SUSPENDED, REVOKED).
+    // -----------------------------------------------------------------
+    match /teachers/{teacherId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+
+    // -----------------------------------------------------------------
+    // 4. MATERIAIS PEDAGÓGICOS, PROVAS E EXAMES
+    // Regra: Apenas professores com status ACTIVE podem publicar ou editar.
+    // -----------------------------------------------------------------
+    match /exams/{examId} {
+      allow read: if true; // Leitura pública/estudantes
+      allow create, update, delete: if isActiveTeacher() || isAdmin();
+    }
+
+    match /manuals/{manualId} {
+      allow read: if true;
+      allow create, update, delete: if isActiveTeacher() || isAdmin();
+    }
+
+    match /videoLessons/{videoId} {
+      allow read: if true;
+      allow create, update, delete: if isActiveTeacher() || isAdmin();
+    }
+
+    // -----------------------------------------------------------------
+    // 5. AVALIAÇÕES E CORREÇÕES DOCENTES
+    // -----------------------------------------------------------------
+    match /evaluations/{evalId} {
+      allow read: if isAuthenticated() && (
+        isAdmin() ||
+        resource.data.studentId == request.auth.uid ||
+        resource.data.teacherId == request.auth.uid
+      );
+      allow create, update: if isActiveTeacher() || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // -----------------------------------------------------------------
+    // 6. REGISTOS DE AUDITORIA DO SISTEMA
+    // Regra: Apenas administradores podem ler. Ninguém pode adulterar ou apagar logs.
+    // -----------------------------------------------------------------
+    match /audit_logs/{logId} {
+      allow read: if isAdmin();
+      allow create: if isAuthenticated();
+      allow update, delete: if false; // Imutabilidade de logs de auditoria
+    }
+  }
+}

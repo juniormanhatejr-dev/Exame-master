@@ -38,7 +38,8 @@ import {
   UploadCloud,
   ShieldCheck,
   MessageSquare,
-  Send
+  Send,
+  X
 } from 'lucide-react';
 
 import {
@@ -51,6 +52,8 @@ import {
   UserAccount,
   StudentProfile,
   TeacherProfile,
+  AdminProfile,
+  VisitorProfile,
   UserRole,
   TeacherEvaluation,
   AcademicContactMessage
@@ -60,6 +63,8 @@ import {
   initialUserTarget,
   initialStudentProfile,
   initialTeacherProfile,
+  initialAdminProfile,
+  initialVisitorProfile,
   UNIVERSITIES,
   SUBJECTS,
   EXAMS_LIST,
@@ -73,6 +78,9 @@ import {
 
 import { AuthModal } from './components/AuthModal';
 import { TeacherDashboard } from './components/TeacherDashboard';
+import { AdminPanel } from './components/AdminPanel';
+import { AITutorModal } from './components/AITutorModal';
+import { StudyPlanModal } from './components/StudyPlanModal';
 
 export default function App() {
   // User Account (Student or Teacher) - Persisted in localStorage
@@ -89,15 +97,27 @@ export default function App() {
   // Modal for Registration & Switching Roles
   const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
   const [authModalInitialRole, setAuthModalInitialRole] = useState<UserRole>('student');
+  const [authInviteToken, setAuthInviteToken] = useState<string | undefined>(undefined);
+
+  // AI Tutor & Study Plan Modals
+  const [aiTutorOpen, setAiTutorOpen] = useState<boolean>(false);
+  const [studyPlanOpen, setStudyPlanOpen] = useState<boolean>(false);
 
   // Navigation tabs
-  const [activeNav, setActiveNav] = useState<'dashboard' | 'exams' | 'study_quiz' | 'timed_quiz' | 'manuals' | 'videos' | 'analytics' | 'profile' | 'teacher_panel'>('dashboard');
+  const [activeNav, setActiveNav] = useState<'dashboard' | 'exams' | 'study_quiz' | 'timed_quiz' | 'materials' | 'manuals' | 'videos' | 'analytics' | 'profile' | 'teacher_panel' | 'admin_panel'>('dashboard');
+  const [materialsSubTab, setMaterialsSubTab] = useState<'videos' | 'manuals'>('videos');
 
   // Dynamic Exams List (allows teachers to add questions/exams dynamically)
   const [examsList, setExamsList] = useState<Exam[]>(() => {
     try {
       const saved = localStorage.getItem('em_custom_exams');
-      return saved ? JSON.parse(saved) : EXAMS_LIST;
+      if (saved) {
+        const parsed: Exam[] = JSON.parse(saved);
+        const parsedIds = new Set(parsed.map(e => e.id));
+        const missing = EXAMS_LIST.filter(e => !parsedIds.has(e.id));
+        return [...parsed, ...missing];
+      }
+      return EXAMS_LIST;
     } catch {
       return EXAMS_LIST;
     }
@@ -107,7 +127,15 @@ export default function App() {
   const [studyManualsList, setStudyManualsList] = useState<StudyManual[]>(() => {
     try {
       const saved = localStorage.getItem('em_custom_manuals');
-      return saved ? JSON.parse(saved) : STUDY_MANUALS;
+      if (saved) {
+        const parsed: StudyManual[] = JSON.parse(saved).filter(
+          (m: StudyManual) => m.id !== 'man-mat-01' && m.title !== 'Guia Fundamental: Funções Reais, Logaritmos e Exponenciais'
+        );
+        const parsedIds = new Set(parsed.map(m => m.id));
+        const missing = STUDY_MANUALS.filter(m => !parsedIds.has(m.id));
+        return [...parsed, ...missing];
+      }
+      return STUDY_MANUALS;
     } catch {
       return STUDY_MANUALS;
     }
@@ -117,7 +145,13 @@ export default function App() {
   const [videoLessonsList, setVideoLessonsList] = useState<VideoLesson[]>(() => {
     try {
       const saved = localStorage.getItem('em_custom_videos');
-      return saved ? JSON.parse(saved) : VIDEO_LESSONS;
+      if (saved) {
+        const parsed: VideoLesson[] = JSON.parse(saved);
+        const parsedIds = new Set(parsed.map(v => v.id));
+        const missing = VIDEO_LESSONS.filter(v => !parsedIds.has(v.id));
+        return [...parsed, ...missing];
+      }
+      return VIDEO_LESSONS;
     } catch {
       return VIDEO_LESSONS;
     }
@@ -146,6 +180,8 @@ export default function App() {
           targetYear: currentUser.targetYear,
           targetCutoffScore: currentUser.targetCutoffScore
         });
+      } else if (currentUser.role === 'admin') {
+        setActiveNav('admin_panel');
       }
     } catch (e) {
       console.error(e);
@@ -176,6 +212,22 @@ export default function App() {
       console.error(e);
     }
   }, [videoLessonsList]);
+
+  // Check URL query parameters for invite_token (e.g. ?invite_token=MZ-PROF-XXXX)
+  useEffect(() => {
+    try {
+      if (typeof window !== 'undefined') {
+        const params = new URLSearchParams(window.location.search);
+        const token = params.get('invite_token') || params.get('token');
+        if (token && token.trim()) {
+          setAuthInviteToken(token.trim());
+          setAuthModalOpen(true);
+        }
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  }, []);
 
   // Attempt History (persisted and isolated per student)
   const [attempts, setAttempts] = useState<ExamAttemptRecord[]>(() => {
@@ -232,11 +284,189 @@ export default function App() {
     }
   }, [bookmarkedIds, currentUser.id]);
 
+  // List of all registered accounts (synced with localStorage)
+  const [allAccounts, setAllAccounts] = useState<UserAccount[]>(() => {
+    try {
+      const saved = localStorage.getItem('em_all_registered_accounts');
+      if (saved) {
+        const parsed: UserAccount[] = JSON.parse(saved);
+        const parsedIds = new Set(parsed.map(a => a.id));
+        const missing = INITIAL_REGISTERED_ACCOUNTS.filter(a => !parsedIds.has(a.id));
+        return [...parsed, ...missing];
+      }
+      return INITIAL_REGISTERED_ACCOUNTS;
+    } catch {
+      return INITIAL_REGISTERED_ACCOUNTS;
+    }
+  });
+
+  const allRegisteredStudents = useMemo(() => {
+    return allAccounts.filter(acc => acc.role === 'student') as StudentProfile[];
+  }, [allAccounts]);
+
+  const allRegisteredTeachers = useMemo(() => {
+    return allAccounts.filter(acc => acc.role === 'teacher') as TeacherProfile[];
+  }, [allAccounts]);
+
+  // Teacher Evaluations (Official pedagogical feedback & grades)
+  const [evaluations, setEvaluations] = useState<TeacherEvaluation[]>(() => {
+    try {
+      const saved = localStorage.getItem('em_teacher_evaluations');
+      return saved ? JSON.parse(saved) : INITIAL_EVALUATIONS;
+    } catch {
+      return INITIAL_EVALUATIONS;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('em_teacher_evaluations', JSON.stringify(evaluations));
+    } catch (e) {
+      console.error(e);
+    }
+  }, [evaluations]);
+
+  const handleAddEvaluation = (ev: TeacherEvaluation) => {
+    setEvaluations(prev => [ev, ...prev]);
+  };
+
+  const handleDeleteEvaluation = (evalId: string) => {
+    setEvaluations(prev => prev.filter(e => e.id !== evalId));
+  };
+
+  // Academic Contact Messages (Tira-dúvidas docente-aluno)
+  const [academicMessages, setAcademicMessages] = useState<AcademicContactMessage[]>(() => {
+    try {
+      const saved = localStorage.getItem('em_academic_messages');
+      return saved ? JSON.parse(saved) : INITIAL_ACADEMIC_MESSAGES;
+    } catch {
+      return INITIAL_ACADEMIC_MESSAGES;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('em_academic_messages', JSON.stringify(academicMessages));
+    } catch (e) {
+      console.error(e);
+    }
+  }, [academicMessages]);
+
+  const handleSendMessage = (msg: AcademicContactMessage) => {
+    setAcademicMessages(prev => [...prev, msg]);
+  };
+
+  // Student-specific evaluations (only for the active student)
+  const myStudentEvaluations = useMemo(() => {
+    if (currentUser.role !== 'student') return [];
+    return evaluations.filter(ev => ev.studentId === currentUser.id);
+  }, [evaluations, currentUser.id, currentUser.role]);
+
+  // Teachers of the current student's enrolled subjects
+  const myEnrolledSubjects = useMemo(() => {
+    if (currentUser.role !== 'student') return [];
+    return (currentUser as StudentProfile).enrolledSubjects || ['Matemática'];
+  }, [currentUser]);
+
+  const mySubjectTeachers = useMemo(() => {
+    if (currentUser.role !== 'student') return [];
+    return allRegisteredTeachers.filter(tch =>
+      tch.specialties.some(spec => myEnrolledSubjects.includes(spec))
+    );
+  }, [allRegisteredTeachers, myEnrolledSubjects, currentUser.role]);
+
+  // Modal for student to ask question directly to their discipline's teacher
+  const [studentQuestionModalTeacher, setStudentQuestionModalTeacher] = useState<{
+    teacher: TeacherProfile;
+    subject: string;
+  } | null>(null);
+  const [studentQuestionText, setStudentQuestionText] = useState<string>('');
+
+  const handleSendStudentQuestion = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!studentQuestionModalTeacher || !studentQuestionText.trim()) return;
+
+    const newMsg: AcademicContactMessage = {
+      id: `msg-${Date.now()}`,
+      subject: studentQuestionModalTeacher.subject,
+      studentId: currentUser.id,
+      studentName: currentUser.name,
+      teacherId: studentQuestionModalTeacher.teacher.id,
+      teacherName: studentQuestionModalTeacher.teacher.name,
+      senderId: currentUser.id,
+      senderRole: 'student',
+      message: studentQuestionText.trim(),
+      timestamp: 'Hoje às ' + new Date().toLocaleTimeString('pt-MZ', { hour: '2-digit', minute: '2-digit' })
+    };
+
+    handleSendMessage(newMsg);
+    setStudentQuestionText('');
+    setStudentQuestionModalTeacher(null);
+  };
+
+  const handleToggleStudentSubject = (sub: string) => {
+    if (currentUser.role !== 'student') return;
+    const currentSubs = (currentUser as StudentProfile).enrolledSubjects || ['Matemática'];
+    let updatedSubs: string[];
+    if (currentSubs.includes(sub)) {
+      if (currentSubs.length <= 1) return; // Mínimo de 1 disciplina
+      updatedSubs = currentSubs.filter(s => s !== sub);
+    } else {
+      updatedSubs = [...currentSubs, sub];
+    }
+
+    const updatedUser: StudentProfile = {
+      ...(currentUser as StudentProfile),
+      enrolledSubjects: updatedSubs
+    };
+
+    setCurrentUser(updatedUser);
+    setAllAccounts(prev => prev.map(acc => acc.id === updatedUser.id ? updatedUser : acc));
+    try {
+      localStorage.setItem('em_all_registered_accounts', JSON.stringify(
+        allAccounts.map(acc => acc.id === updatedUser.id ? updatedUser : acc)
+      ));
+      localStorage.setItem('em_user_account', JSON.stringify(updatedUser));
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  // Filtered collections allowed for the active student (strictly limited to enrolled subjects)
+  const studentAllowedExams = useMemo(() => {
+    if (currentUser.role === 'student') {
+      return examsList.filter(exam => myEnrolledSubjects.includes(exam.subject));
+    }
+    return examsList;
+  }, [examsList, currentUser.role, myEnrolledSubjects]);
+
+  const studentAllowedManuals = useMemo(() => {
+    if (currentUser.role === 'student') {
+      return studyManualsList.filter(manual => myEnrolledSubjects.includes(manual.subject));
+    }
+    return studyManualsList;
+  }, [studyManualsList, currentUser.role, myEnrolledSubjects]);
+
+  const studentAllowedVideos = useMemo(() => {
+    if (currentUser.role === 'student') {
+      return videoLessonsList.filter(v => myEnrolledSubjects.includes(v.subject));
+    }
+    return videoLessonsList;
+  }, [videoLessonsList, currentUser.role, myEnrolledSubjects]);
+
+  const availableSubjectOptions = useMemo(() => {
+    if (currentUser.role === 'student') {
+      return myEnrolledSubjects;
+    }
+    return SUBJECTS;
+  }, [currentUser.role, myEnrolledSubjects]);
+
   // Selected Exam for active study or simulation
   const [selectedExamId, setSelectedExamId] = useState<string>('uem-mat-2024');
   const currentExam = useMemo(() => {
-    return examsList.find(e => e.id === selectedExamId) || examsList[0];
-  }, [selectedExamId, examsList]);
+    const list = currentUser.role === 'student' ? studentAllowedExams : examsList;
+    return list.find(e => e.id === selectedExamId) || list[0] || examsList[0];
+  }, [currentUser.role, selectedExamId, studentAllowedExams, examsList]);
 
   // Exams Filter State
   const [selectedUniversityFilter, setSelectedUniversityFilter] = useState<string>('TODAS');
@@ -260,10 +490,11 @@ export default function App() {
   const [showSubmitConfirmModal, setShowSubmitConfirmModal] = useState<boolean>(false);
 
   // Manual Reader State
-  const [selectedManualId, setSelectedManualId] = useState<string>('man-mat-01');
+  const [selectedManualId, setSelectedManualId] = useState<string>(() => STUDY_MANUALS[0]?.id || 'man-fis-01');
   const currentManual = useMemo(() => {
-    return studyManualsList.find(m => m.id === selectedManualId) || studyManualsList[0];
-  }, [selectedManualId, studyManualsList]);
+    const list = currentUser.role === 'student' ? studentAllowedManuals : studyManualsList;
+    return list.find(m => m.id === selectedManualId) || list[0] || studyManualsList[0];
+  }, [currentUser.role, selectedManualId, studentAllowedManuals, studyManualsList]);
   const [manualChapterIdx, setManualChapterIdx] = useState<number>(0);
 
   // Confirmation modal for deletions across pages
@@ -352,10 +583,30 @@ export default function App() {
   // Video Lesson State
   const [selectedVideoId, setSelectedVideoId] = useState<string>('video-mat-01');
   const currentVideo = useMemo(() => {
-    return videoLessonsList.find(v => v.id === selectedVideoId) || videoLessonsList[0];
-  }, [selectedVideoId, videoLessonsList]);
+    const list = currentUser.role === 'student' ? studentAllowedVideos : videoLessonsList;
+    return list.find(v => v.id === selectedVideoId) || list[0] || videoLessonsList[0];
+  }, [currentUser.role, selectedVideoId, studentAllowedVideos, videoLessonsList]);
   const [videoIsPlaying, setVideoIsPlaying] = useState<boolean>(false);
   const [videoPlaybackRate, setVideoPlaybackRate] = useState<number>(1);
+
+  // Synchronize active selections if student's enrolled subjects change
+  useEffect(() => {
+    if (currentUser.role === 'student') {
+      if (selectedSubjectFilter !== 'TODAS' && !myEnrolledSubjects.includes(selectedSubjectFilter)) {
+        setSelectedSubjectFilter('TODAS');
+      }
+      if (studentAllowedExams.length > 0 && !studentAllowedExams.some(e => e.id === selectedExamId)) {
+        setSelectedExamId(studentAllowedExams[0].id);
+      }
+      if (studentAllowedManuals.length > 0 && !studentAllowedManuals.some(m => m.id === selectedManualId)) {
+        setSelectedManualId(studentAllowedManuals[0].id);
+        setManualChapterIdx(0);
+      }
+      if (studentAllowedVideos.length > 0 && !studentAllowedVideos.some(v => v.id === selectedVideoId)) {
+        setSelectedVideoId(studentAllowedVideos[0].id);
+      }
+    }
+  }, [currentUser.role, myEnrolledSubjects, studentAllowedExams, studentAllowedManuals, studentAllowedVideos, selectedSubjectFilter, selectedExamId, selectedManualId, selectedVideoId]);
 
   // Timer countdown hook for timed exam
   useEffect(() => {
@@ -397,6 +648,9 @@ export default function App() {
 
   // Launch Study Mode
   const startStudyExam = (exam: Exam) => {
+    if (currentUser.role === 'student' && !myEnrolledSubjects.includes(exam.subject)) {
+      return;
+    }
     setSelectedExamId(exam.id);
     setStudyQuestionIndex(0);
     setStudySelectedOption(null);
@@ -406,6 +660,9 @@ export default function App() {
 
   // Launch Timed Exam
   const startTimedExam = (exam: Exam) => {
+    if (currentUser.role === 'student' && !myEnrolledSubjects.includes(exam.subject)) {
+      return;
+    }
     setSelectedExamId(exam.id);
     setTimedSecondsLeft(exam.durationMinutes * 60);
     setTimedAnswers({});
@@ -466,11 +723,11 @@ export default function App() {
     setAttempts(prev => [newAttempt, ...prev]);
   };
 
-  // Student-specific isolated attempts (students cannot see each other's grades or performance)
+  // Student-specific isolated attempts (students cannot see each other's grades or performance, strictly for enrolled subjects)
   const studentAttempts = useMemo(() => {
     if (currentUser.role !== 'student') return [];
-    return attempts.filter(att => att.studentId === currentUser.id);
-  }, [attempts, currentUser.id, currentUser.role]);
+    return attempts.filter(att => att.studentId === currentUser.id && myEnrolledSubjects.includes(att.subject));
+  }, [attempts, currentUser.id, currentUser.role, myEnrolledSubjects]);
 
   // Computed summary metrics (strictly using active student's records)
   const totalCompletedAttempts = studentAttempts.length;
@@ -481,9 +738,10 @@ export default function App() {
     ? (studentAttempts.reduce((acc, curr) => acc + curr.percentage, 0) / totalCompletedAttempts).toFixed(0)
     : '0';
 
-  // Filtered exams catalogue
+  // Filtered exams catalogue (strictly limited to enrolled subjects for students)
   const filteredExams = useMemo(() => {
-    return examsList.filter(exam => {
+    const baseList = currentUser.role === 'student' ? studentAllowedExams : examsList;
+    return baseList.filter(exam => {
       const matchUni = selectedUniversityFilter === 'TODAS' || exam.universityCode === selectedUniversityFilter;
       const matchSub = selectedSubjectFilter === 'TODAS' || exam.subject.toLowerCase() === selectedSubjectFilter.toLowerCase();
       const matchSearch = searchQuery.trim() === '' ||
@@ -492,20 +750,20 @@ export default function App() {
         exam.subject.toLowerCase().includes(searchQuery.toLowerCase());
       return matchUni && matchSub && matchSearch;
     });
-  }, [examsList, selectedUniversityFilter, selectedSubjectFilter, searchQuery]);
+  }, [currentUser.role, studentAllowedExams, examsList, selectedUniversityFilter, selectedSubjectFilter, searchQuery]);
 
   return (
-    <div className="min-h-screen bg-stone-50 text-stone-900 flex flex-col font-sans selection:bg-emerald-100 selection:text-emerald-900">
+    <div className="min-h-screen w-full max-w-full overflow-x-hidden flex flex-col font-sans text-black selection:bg-sky-200 selection:text-black">
       
       {/* ============================================================ */}
       {/* 1. TOP HEADER / APP BAR - DESIGN INSTITUCIONAL LIMPO */}
       {/* ============================================================ */}
-      <header className="sticky top-0 z-40 bg-white border-b border-stone-200 shadow-xs">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-white/40 shadow-xs">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 w-full">
           <div className="flex items-center justify-between h-16">
             
             {/* Logo and National Exam Identity */}
-            <div className="flex items-center space-x-3 cursor-pointer" onClick={() => setActiveNav('dashboard')}>
+            <div className="flex items-center space-x-3 cursor-pointer shrink-0" onClick={() => setActiveNav(currentUser.role === 'admin' ? 'admin_panel' : 'dashboard')}>
               <div className="w-10 h-10 rounded-lg bg-emerald-800 text-amber-300 font-serif font-black text-lg flex items-center justify-center tracking-tighter border border-emerald-950 shadow-xs">
                 EM
               </div>
@@ -515,26 +773,32 @@ export default function App() {
                   <span className="text-stone-400 font-light">·</span>
                   <span className="text-xs uppercase tracking-wider text-stone-500 font-semibold">Moçambique</span>
                 </div>
-                <p className="text-[11px] text-stone-500 hidden sm:block">
-                  Preparação para Admissão Universitária (UEM · UP · UniZambeze · UJC)
-                </p>
+                <div className="flex items-center space-x-2">
+                  <p className="text-[11px] text-stone-600 font-serif italic hidden sm:block">
+                    "Prepare-se hoje. Conquiste a sua vaga amanhã."
+                  </p>
+                  <span className="hidden xl:inline text-[9px] font-mono bg-stone-100 text-stone-500 px-1 rounded">
+                    mz.co.examemaster
+                  </span>
+                </div>
               </div>
             </div>
 
             {/* Desktop Navigation Links */}
             <nav className="hidden md:flex items-center space-x-1 lg:space-x-2 text-xs font-medium">
               {[
-                { id: 'dashboard', label: 'Painel Geral', icon: Compass },
+                ...(currentUser.role === 'admin'
+                  ? [{ id: 'admin_panel', label: 'Painel Geral de Gestão', icon: ShieldCheck }]
+                  : [{ id: 'dashboard', label: 'Painel Geral', icon: Compass }]),
                 { id: 'exams', label: 'Provas Oficiais', icon: BookOpen },
-                { id: 'manuals', label: 'Manuais Teóricos', icon: FileText },
-                { id: 'videos', label: 'Videoaulas', icon: Play },
+                { id: 'materials', label: 'Aulas & Manuais', icon: Film },
                 { id: 'analytics', label: 'Desempenho', icon: BarChart3 },
                 ...(currentUser.role === 'teacher'
                   ? [{ id: 'teacher_panel', label: 'Painel Docente', icon: Award }]
                   : [])
               ].map(item => {
                 const Icon = item.icon;
-                const isActive = activeNav === item.id;
+                const isActive = activeNav === item.id || (item.id === 'materials' && (activeNav === 'manuals' || activeNav === 'videos'));
                 return (
                   <button
                     key={item.id}
@@ -555,31 +819,67 @@ export default function App() {
             {/* User Target, Role Switch & Registration Controls */}
             <div className="flex items-center space-x-2 sm:space-x-3">
               
+              {/* Pastor IA / Tutor Trigger Button */}
+              <button
+                onClick={() => setAiTutorOpen(true)}
+                className="flex items-center space-x-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-emerald-850 hover:bg-emerald-950 text-amber-300 font-bold text-xs border border-amber-300/40 shadow-xs transition cursor-pointer"
+                title="Pastor IA: Tutor Inteligente para Admissão Universitária"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-amber-300 animate-pulse" />
+                <span className="hidden sm:inline">Pastor IA</span>
+                <span className="bg-amber-400 text-stone-950 text-[9px] font-black px-1.5 py-0.5 rounded-sm uppercase">Tutor</span>
+              </button>
+
+              {/* Plano de Estudos Shortcut for Students */}
+              {currentUser.role === 'student' && (
+                <button
+                  onClick={() => setStudyPlanOpen(true)}
+                  className="hidden xl:flex items-center space-x-1 px-2.5 py-1.5 rounded-lg border border-emerald-800 text-emerald-900 hover:bg-emerald-50 text-[11px] font-semibold transition cursor-pointer"
+                  title="Cronograma de Estudos e Metas Semanais"
+                >
+                  <Calendar className="w-3.5 h-3.5 text-emerald-800" />
+                  <span>Plano de Estudos</span>
+                </button>
+              )}
+
               {/* Cadastrar / Alternar Perfil Button */}
               <button
                 onClick={() => {
                   setAuthModalInitialRole(currentUser.role === 'teacher' ? 'student' : 'teacher');
                   setAuthModalOpen(true);
                 }}
-                className="hidden sm:flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg border border-stone-300 hover:border-emerald-700 bg-white hover:bg-stone-50 text-[11px] font-semibold text-stone-700 transition"
-                title="Cadastre-se como Aluno ou Professor"
+                className="flex items-center space-x-1 sm:space-x-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg border border-stone-300 hover:border-emerald-700 bg-white hover:bg-stone-50 text-[11px] font-semibold text-stone-700 transition cursor-pointer"
+                title="Alternar entre Aluno, Professor, Administrador e Visitante"
               >
                 {currentUser.role === 'student' ? (
                   <>
                     <GraduationCap className="w-3.5 h-3.5 text-emerald-800" />
-                    <span>Cadastrar Professor</span>
+                    <span className="hidden sm:inline">Alternar Perfil</span>
+                  </>
+                ) : currentUser.role === 'teacher' ? (
+                  <>
+                    <Award className="w-3.5 h-3.5 text-amber-700" />
+                    <span className="hidden sm:inline">Alternar Perfil</span>
+                  </>
+                ) : currentUser.role === 'admin' ? (
+                  <>
+                    <ShieldCheck className="w-3.5 h-3.5 text-rose-600" />
+                    <span className="hidden sm:inline">Alternar Perfil</span>
                   </>
                 ) : (
                   <>
-                    <BookOpen className="w-3.5 h-3.5 text-amber-700" />
-                    <span>Cadastrar Aluno</span>
+                    <Compass className="w-3.5 h-3.5 text-sky-600" />
+                    <span className="hidden sm:inline">Cadastrar Conta</span>
                   </>
                 )}
               </button>
 
+              {/* User Profile Pill */}
               <div 
                 onClick={() => {
-                  if (currentUser.role === 'teacher') {
+                  if (currentUser.role === 'admin') {
+                    setActiveNav('admin_panel');
+                  } else if (currentUser.role === 'teacher') {
                     setActiveNav('teacher_panel');
                   } else {
                     setActiveNav('profile');
@@ -588,8 +888,12 @@ export default function App() {
                 className="cursor-pointer flex items-center space-x-2 py-1 px-2.5 rounded-lg border border-stone-200 hover:border-emerald-700 bg-stone-50/50 hover:bg-stone-50 transition"
               >
                 <div className={`w-8 h-8 rounded-full font-semibold flex items-center justify-center text-xs border ${
-                  currentUser.role === 'teacher'
+                  currentUser.role === 'admin'
+                    ? 'bg-rose-100 text-rose-950 border-rose-300'
+                    : currentUser.role === 'teacher'
                     ? 'bg-amber-100 text-amber-950 border-amber-300'
+                    : currentUser.role === 'visitor'
+                    ? 'bg-sky-100 text-sky-950 border-sky-300'
                     : 'bg-emerald-100 text-emerald-900 border-emerald-300'
                 }`}>
                   {currentUser.name.charAt(0)}
@@ -600,15 +904,31 @@ export default function App() {
                       {currentUser.name}
                     </span>
                     <span className={`text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded-sm ${
-                      currentUser.role === 'teacher'
+                      currentUser.role === 'admin'
+                        ? 'bg-rose-100 text-rose-900'
+                        : currentUser.role === 'teacher'
                         ? 'bg-amber-100 text-amber-900'
+                        : currentUser.role === 'visitor'
+                        ? 'bg-sky-100 text-sky-900'
                         : 'bg-emerald-100 text-emerald-900'
                     }`}>
-                      {currentUser.role === 'teacher' ? 'Prof' : 'Aluno'}
+                      {currentUser.role === 'admin'
+                        ? 'Admin'
+                        : currentUser.role === 'teacher'
+                        ? 'Prof'
+                        : currentUser.role === 'visitor'
+                        ? 'Visitante'
+                        : 'Aluno'}
                     </span>
                   </div>
                   <div className="text-[10px] text-stone-500 truncate max-w-[140px]">
-                    {currentUser.role === 'teacher' ? (currentUser as TeacherProfile).institution : (currentUser as StudentProfile).targetCourse}
+                    {currentUser.role === 'admin'
+                      ? (currentUser as AdminProfile).title
+                      : currentUser.role === 'teacher'
+                      ? (currentUser as TeacherProfile).institution
+                      : currentUser.role === 'visitor'
+                      ? 'Exploração Livre'
+                      : (currentUser as StudentProfile).targetCourse}
                   </div>
                 </div>
               </div>
@@ -617,43 +937,46 @@ export default function App() {
           </div>
         </div>
 
-        {/* Mobile Navigation Row */}
-        <div className="md:hidden border-t border-stone-200 bg-stone-50 px-2 py-1 flex items-center justify-around overflow-x-auto text-[11px]">
-          {[
-            { id: 'dashboard', label: 'Painel', icon: Compass },
-            { id: 'exams', label: 'Exames', icon: BookOpen },
-            { id: 'manuals', label: 'Manuais', icon: FileText },
-            { id: 'videos', label: 'Aulas', icon: Play },
-            ...(currentUser.role === 'teacher' ? [{ id: 'teacher_panel', label: 'Docente', icon: Award }] : []),
-            { id: 'analytics', label: 'Métricas', icon: BarChart3 },
-            { id: 'profile', label: 'Perfil', icon: User },
-          ].map(item => (
-            <button
-              key={item.id}
-              onClick={() => setActiveNav(item.id as any)}
-              className={`px-2.5 py-1.5 font-medium rounded-md flex items-center space-x-1 ${
-                activeNav === item.id ? 'bg-emerald-800 text-white font-semibold' : 'text-stone-600'
-              }`}
-            >
-              <span>{item.label}</span>
-            </button>
-          ))}
-          <button
-            onClick={() => {
-              setAuthModalInitialRole(currentUser.role === 'teacher' ? 'student' : 'teacher');
-              setAuthModalOpen(true);
-            }}
-            className="px-2 py-1 bg-amber-100 text-amber-950 font-bold rounded-md text-[10px]"
-          >
-            + Cadastros
-          </button>
-        </div>
       </header>
 
       {/* ============================================================ */}
       {/* 2. MAIN APPLICATION CONTENT AREA */}
       {/* ============================================================ */}
-      <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 pt-4 pb-28 md:py-6 overflow-x-hidden">
+
+        {/* ------------------------------------------------------------ */}
+        {/* BANNER DE BOAS-VINDAS: MODO VISITANTE */}
+        {/* ------------------------------------------------------------ */}
+        {currentUser.role === 'visitor' && (
+          <div className="bg-sky-950/85 backdrop-blur-md border border-sky-400/40 rounded-2xl p-4 sm:p-5 text-white flex flex-col sm:flex-row items-center justify-between gap-4 shadow-xl mb-6 animate-fade-in">
+            <div className="flex items-start space-x-3.5">
+              <div className="w-10 h-10 rounded-xl bg-sky-600/30 border border-sky-400 flex items-center justify-center shrink-0 mt-0.5">
+                <Compass className="w-5 h-5 text-sky-300" />
+              </div>
+              <div className="space-y-1">
+                <div className="font-bold text-sm text-sky-100 flex items-center space-x-2">
+                  <span>Modo Visitante (Acesso Demonstrativo)</span>
+                  <span className="text-[10px] bg-sky-800/90 text-sky-200 px-2 py-0.5 rounded-full font-mono uppercase tracking-wider">
+                    Exploração Livre
+                  </span>
+                </div>
+                <p className="text-xs text-sky-200/90 leading-relaxed max-w-3xl">
+                  Você está a consultar as instituições (UEM, UP, UniLúrio, UniZambeze, UniPúnguè, UniRovuma, UJC) livremente. Para realizar simulados cronometrados com nota de corte, guardar o seu histórico e esclarecer dúvidas com professores elaboradores, complete o seu cadastro de estudante.
+                </p>
+              </div>
+            </div>
+            <button
+              onClick={() => {
+                setAuthModalInitialRole('student');
+                setAuthModalOpen(true);
+              }}
+              className="w-full sm:w-auto px-5 py-2.5 bg-amber-400 hover:bg-amber-300 text-stone-950 font-bold text-xs rounded-xl transition shadow-md shrink-0 flex items-center justify-center space-x-1.5 cursor-pointer"
+            >
+              <span>Concluir Cadastro (Aluno)</span>
+              <ChevronRight className="w-4 h-4 text-stone-950" />
+            </button>
+          </div>
+        )}
 
         {/* ------------------------------------------------------------ */}
         {/* VIEW A: DASHBOARD PRINCIPAL */}
@@ -665,18 +988,22 @@ export default function App() {
             <div className="bg-emerald-900 text-white rounded-xl p-6 sm:p-8 shadow-xs border border-emerald-950 relative overflow-hidden">
               <div className="max-w-2xl relative z-10 space-y-4">
                 <div className="flex items-center space-x-2 text-xs text-emerald-200 font-medium">
-                  <span>{currentUser.role === 'teacher' ? 'Ambiente Pedagógico Docente' : 'Candidatura Universitária'}</span>
+                  <span>{currentUser.role === 'teacher' ? 'Ambiente Pedagógico Docente' : currentUser.role === 'admin' ? 'Administração Geral' : 'Candidatura Universitária'}</span>
                   <span>·</span>
                   <span>Exames de Admissão {currentUser.role === 'teacher' ? '2024 / 2025' : userTarget.targetYear}</span>
                 </div>
                 <h2 className="text-2xl sm:text-3xl font-serif font-bold text-white tracking-tight leading-tight">
-                  Bem-vindo, {currentUser.name.split(' ')[0]} {currentUser.role === 'teacher' ? '(Professor)' : ''}
+                  Bem-vindo, {currentUser.name.split(' ')[0]} {currentUser.role === 'teacher' ? '(Professor)' : currentUser.role === 'admin' ? '(Administrador)' : ''}
                 </h2>
                 <p className="text-emerald-100/90 text-sm sm:text-base leading-relaxed">
                   {currentUser.role === 'teacher' ? (
                     <>
                       Você está conectado como docente da <strong className="text-amber-300 font-semibold">{(currentUser as TeacherProfile).institution}</strong>. 
                       Utilize o Painel Docente para elaborar novas questões oficiais resolvidas e publicar manuais para orientar milhares de estudantes moçambicanos.
+                    </>
+                  ) : currentUser.role === 'admin' ? (
+                    <>
+                      Sessão com privilégios administrativos centrais. Gerencie o banco de exames oficiais, homologação de professores docentes e auditoria de segurança da plataforma Exame Master.
                     </>
                   ) : (
                     <>
@@ -691,16 +1018,33 @@ export default function App() {
                     <>
                       <button
                         onClick={() => setActiveNav('teacher_panel')}
-                        className="bg-amber-400 hover:bg-amber-300 text-stone-950 font-bold px-4 py-2.5 rounded-lg text-xs sm:text-sm shadow-xs transition flex items-center space-x-2"
+                        className="bg-amber-400 hover:bg-amber-300 text-stone-950 font-bold px-4 py-2.5 rounded-lg text-xs sm:text-sm shadow-xs transition flex items-center space-x-2 cursor-pointer"
                       >
                         <Award className="w-4 h-4 text-stone-950" />
                         <span>Abrir Painel do Professor</span>
                       </button>
                       <button
                         onClick={() => setActiveNav('exams')}
-                        className="bg-emerald-950/70 hover:bg-emerald-950 text-white font-medium px-4 py-2.5 rounded-lg text-xs sm:text-sm border border-emerald-700/60 transition flex items-center space-x-2"
+                        className="bg-emerald-950/70 hover:bg-emerald-950 text-white font-medium px-4 py-2.5 rounded-lg text-xs sm:text-sm border border-emerald-700/60 transition flex items-center space-x-2 cursor-pointer"
                       >
                         <span>Examinar Banco de Provas</span>
+                        <ChevronRight className="w-4 h-4 text-emerald-300" />
+                      </button>
+                    </>
+                  ) : currentUser.role === 'admin' ? (
+                    <>
+                      <button
+                        onClick={() => setActiveNav('admin_panel')}
+                        className="bg-rose-500 hover:bg-rose-600 text-white font-bold px-4 py-2.5 rounded-lg text-xs sm:text-sm shadow-xs transition flex items-center space-x-2 cursor-pointer"
+                      >
+                        <ShieldCheck className="w-4 h-4 text-white" />
+                        <span>Painel Administrativo Central</span>
+                      </button>
+                      <button
+                        onClick={() => setActiveNav('exams')}
+                        className="bg-emerald-950/70 hover:bg-emerald-950 text-white font-medium px-4 py-2.5 rounded-lg text-xs sm:text-sm border border-emerald-700/60 transition flex items-center space-x-2 cursor-pointer"
+                      >
+                        <span>Ver Banco de Exames</span>
                         <ChevronRight className="w-4 h-4 text-emerald-300" />
                       </button>
                     </>
@@ -708,16 +1052,30 @@ export default function App() {
                     <>
                       <button
                         onClick={() => {
-                          startStudyExam(examsList[0]);
+                          startStudyExam(studentAllowedExams[0] || examsList[0]);
                         }}
-                        className="bg-amber-400 hover:bg-amber-300 text-stone-950 font-bold px-4 py-2.5 rounded-lg text-xs sm:text-sm shadow-xs transition flex items-center space-x-2"
+                        className="bg-amber-400 hover:bg-amber-300 text-stone-950 font-bold px-4 py-2.5 rounded-lg text-xs sm:text-sm shadow-xs transition flex items-center space-x-2 cursor-pointer"
                       >
                         <BookOpen className="w-4 h-4 text-stone-950" />
                         <span>Iniciar Exame Recomendado</span>
                       </button>
                       <button
+                        onClick={() => setAiTutorOpen(true)}
+                        className="bg-emerald-950/80 hover:bg-emerald-950 text-amber-300 font-bold px-4 py-2.5 rounded-lg text-xs sm:text-sm border border-amber-300/60 transition flex items-center space-x-2 cursor-pointer"
+                      >
+                        <Sparkles className="w-4 h-4 text-amber-300 animate-pulse" />
+                        <span>Pastor IA (Tutor Inteligente)</span>
+                      </button>
+                      <button
+                        onClick={() => setStudyPlanOpen(true)}
+                        className="bg-emerald-950/70 hover:bg-emerald-950 text-white font-medium px-4 py-2.5 rounded-lg text-xs sm:text-sm border border-emerald-700/60 transition flex items-center space-x-2 cursor-pointer"
+                      >
+                        <Calendar className="w-4 h-4 text-emerald-300" />
+                        <span>Plano de Estudos</span>
+                      </button>
+                      <button
                         onClick={() => setActiveNav('exams')}
-                        className="bg-emerald-950/70 hover:bg-emerald-950 text-white font-medium px-4 py-2.5 rounded-lg text-xs sm:text-sm border border-emerald-700/60 transition flex items-center space-x-2"
+                        className="bg-emerald-950/70 hover:bg-emerald-950 text-white font-medium px-4 py-2.5 rounded-lg text-xs sm:text-sm border border-emerald-700/60 transition flex items-center space-x-2 cursor-pointer"
                       >
                         <span>Ver Todas as Provas Oficiais</span>
                         <ChevronRight className="w-4 h-4 text-emerald-300" />
@@ -776,109 +1134,129 @@ export default function App() {
               </div>
             </div>
 
-            {/* Two-Column Section: Priority Exams & Topics Requiring Attention */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              
-              {/* Left 2 Cols: Exames Oficiais em Destaque */}
-              <div className="lg:col-span-2 space-y-4">
-                <div className="flex items-center justify-between">
+            {/* Student's Enrolled Subjects & Teacher Evaluations / Contact */}
+            {currentUser.role === 'student' && (
+              <div className="bg-white rounded-2xl border border-stone-200 p-6 shadow-2xs space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-stone-100 pb-4">
                   <div>
-                    <h3 className="text-base font-serif font-bold text-stone-900">Provas de Admissão Recentes</h3>
-                    <p className="text-xs text-stone-500">Enunciados fiéis aos aplicados pelas comissões universitárias</p>
+                    <div className="text-xs text-stone-500 uppercase tracking-wider font-semibold">Corpo Docente & Acompanhamento</div>
+                    <h3 className="font-serif font-bold text-lg text-stone-900">
+                      Minhas Disciplinas & Professores Responsáveis
+                    </h3>
+                    <p className="text-xs sm:text-sm text-stone-600 mt-0.5">
+                      Docentes responsáveis pelas matérias do seu plano de estudos:
+                    </p>
                   </div>
-                  <button
-                    onClick={() => setActiveNav('exams')}
-                    className="text-xs text-emerald-800 hover:text-emerald-950 font-semibold flex items-center space-x-1"
-                  >
-                    <span>Ver todas ({examsList.length})</span>
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
 
-                <div className="space-y-3">
-                  {examsList.slice(0, 3).map(exam => (
-                    <div 
-                      key={exam.id}
-                      className="bg-white p-4 sm:p-5 rounded-xl border border-stone-200 shadow-2xs hover:border-emerald-700 transition flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                    >
-                      <div className="space-y-1.5">
-                        <div className="text-xs text-stone-500 flex items-center space-x-2">
-                          <span className="font-semibold text-emerald-900">{exam.universityCode}</span>
-                          <span>·</span>
-                          <span>{exam.subject}</span>
-                          <span>·</span>
-                          <span>Ano {exam.year}</span>
-                        </div>
-                        <h4 className="font-serif font-bold text-base text-stone-900">{exam.title}</h4>
-                        <p className="text-xs text-stone-600 line-clamp-1">{exam.description}</p>
-                        <div className="text-[11px] text-stone-500 flex items-center space-x-3 pt-1">
-                          <span className="flex items-center space-x-1">
-                            <Clock className="w-3.5 h-3.5 text-stone-400" />
-                            <span>{exam.durationMinutes} minutos</span>
-                          </span>
-                          <span>·</span>
-                          <span>{exam.questions.length} questões com resolução</span>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center space-x-2 sm:self-center flex-shrink-0">
-                        <button
-                          onClick={() => startStudyExam(exam)}
-                          className="px-3 py-2 bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-semibold rounded-lg transition"
-                        >
-                          Modo Estudo
-                        </button>
-                        <button
-                          onClick={() => startTimedExam(exam)}
-                          className="px-3.5 py-2 bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-bold rounded-lg shadow-xs transition flex items-center space-x-1"
-                        >
-                          <Clock className="w-3.5 h-3.5" />
-                          <span>Simulado Oficial</span>
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Right Col: Áreas que requerem atenção & Plano de Estudo */}
-              <div className="space-y-4">
-                <div>
-                  <h3 className="text-base font-serif font-bold text-stone-900">Diagnóstico & Revisão</h3>
-                  <p className="text-xs text-stone-500">Tópicos com maior incidência de erro nos exames</p>
-                </div>
-
-                <div className="bg-white p-5 rounded-xl border border-stone-200 shadow-2xs space-y-4">
-                  {[
-                    { topic: 'Logaritmos & Domínio de Funções', sub: 'Matemática · UEM', rate: '58% acerto', rec: 'Ler Manual de Funções Reais' },
-                    { topic: 'Equilíbrio Iônico & Cálculo de pH', sub: 'Química · UniZambeze', rate: '62% acerto', rec: 'Resolver 5 questões anteriores' },
-                    { topic: 'Orações Subordinadas Concessivas', sub: 'Português · UP', rate: '66% acerto', rec: 'Assistir videoaula do Prof. Sitoe' }
-                  ].map((item, idx) => (
-                    <div key={idx} className="pb-3 border-b border-stone-100 last:border-0 last:pb-0">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-bold text-stone-900">{item.topic}</span>
-                        <span className="text-amber-700 font-semibold text-[11px]">{item.rate}</span>
-                      </div>
-                      <div className="text-[11px] text-stone-500 mt-0.5">{item.sub}</div>
-                      <div className="mt-2 text-[11px] bg-stone-50 p-2 rounded text-emerald-900 font-medium flex items-center justify-between">
-                        <span>{item.rec}</span>
-                        <ChevronRight className="w-3 h-3 text-stone-400" />
-                      </div>
-                    </div>
-                  ))}
-
-                  <div className="pt-2">
+                  <div className="flex items-center space-x-2 shrink-0">
                     <button
-                      onClick={() => setActiveNav('manuals')}
-                      className="w-full text-center text-xs text-emerald-800 hover:text-emerald-950 font-bold py-2 border border-emerald-800/30 rounded-lg hover:bg-emerald-50 transition"
+                      onClick={() => setActiveNav('profile')}
+                      className="px-3 py-1.5 bg-stone-100 hover:bg-stone-200 text-stone-800 rounded-lg text-xs font-semibold transition border border-stone-300"
                     >
-                      Abrir Manuais Teóricos Completos
+                      Gerir Minhas Disciplinas ({myEnrolledSubjects.length})
                     </button>
                   </div>
                 </div>
-              </div>
 
-            </div>
+                {/* Teachers of student's subjects */}
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {mySubjectTeachers.length === 0 ? (
+                    <div className="col-span-full p-6 text-center text-xs text-stone-500 bg-stone-50 rounded-xl border border-dashed border-stone-300">
+                      Nenhum docente cadastrado nas suas disciplinas inscritas no momento.
+                    </div>
+                  ) : (
+                    mySubjectTeachers.map(tch => {
+                      const matchingDisciplines = tch.specialties.filter(s => myEnrolledSubjects.includes(s));
+                      const teacherEvals = myStudentEvaluations.filter(e => e.teacherId === tch.id);
+                      const latestEval = teacherEvals[0];
+
+                      return (
+                        <div key={tch.id} className="p-4 rounded-xl border border-stone-200 bg-stone-50/60 space-y-3 flex flex-col justify-between">
+                          <div className="space-y-2">
+                            <div className="flex items-start justify-between">
+                              <div className="flex items-center space-x-2.5">
+                                <div className="w-9 h-9 rounded-lg bg-emerald-850 text-amber-300 font-serif font-bold flex items-center justify-center text-sm shadow-2xs">
+                                  {tch.name.charAt(0)}
+                                </div>
+                                <div>
+                                  <h4 className="font-bold text-xs text-stone-900">{tch.name}</h4>
+                                  <span className="text-[10px] text-stone-500 block truncate max-w-[160px]">{tch.institution}</span>
+                                </div>
+                              </div>
+                              <span className="px-2 py-0.5 bg-emerald-100 text-emerald-900 font-bold text-[10px] rounded">
+                                {matchingDisciplines.join(', ')}
+                              </span>
+                            </div>
+
+                            {latestEval ? (
+                              <div className="p-2.5 bg-white rounded-lg border border-stone-200 space-y-1 text-[11px]">
+                                <div className="flex items-center justify-between">
+                                  <span className="font-bold text-emerald-900">Nota: {latestEval.scoreValores}/20</span>
+                                  <span className="px-1.5 py-0.2 rounded text-[10px] bg-emerald-50 text-emerald-800 font-semibold">{latestEval.qualitativeAssessment}</span>
+                                </div>
+                                <p className="text-stone-600 line-clamp-2 italic">"{latestEval.feedbackComment}"</p>
+                              </div>
+                            ) : (
+                              <div className="p-2 bg-white/70 rounded-lg border border-stone-200 text-[11px] text-stone-400">
+                                Simulados ainda em fase de acompanhamento.
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="pt-2 border-t border-stone-200/60 flex items-center justify-between">
+                            <span className="text-[10px] text-stone-400">Canal exclusivo</span>
+                            <button
+                              onClick={() => setStudentQuestionModalTeacher({
+                                teacher: tch,
+                                subject: matchingDisciplines[0]
+                              })}
+                              className="px-2.5 py-1 bg-emerald-850 hover:bg-emerald-950 text-white rounded-lg text-xs font-bold shadow-2xs transition flex items-center space-x-1"
+                            >
+                              <MessageSquare className="w-3 h-3" />
+                              <span>Tirar Dúvida</span>
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
+                {/* Evaluations detail list if any */}
+                {myStudentEvaluations.length > 0 && (
+                  <div className="pt-2 space-y-3">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-stone-700 flex items-center space-x-1.5">
+                      <Award className="w-4 h-4 text-emerald-800" />
+                      <span>Pareceres e Avaliações Recebidas ({myStudentEvaluations.length})</span>
+                    </h4>
+
+                    <div className="space-y-2">
+                      {myStudentEvaluations.map(ev => (
+                        <div key={ev.id} className="p-4 bg-emerald-50/50 border border-emerald-200 rounded-xl space-y-2 text-xs">
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                            <div className="flex items-center space-x-2">
+                              <span className="font-bold text-stone-900">{ev.teacherName}</span>
+                              <span className="text-stone-400">({ev.teacherInstitution})</span>
+                              <span className="bg-emerald-100 text-emerald-900 font-semibold px-2 py-0.5 rounded text-[10px]">{ev.subject}</span>
+                            </div>
+                            <div className="flex items-center space-x-2">
+                              <span className="font-serif font-bold text-emerald-900 text-sm">{ev.scoreValores} / 20</span>
+                              <span className="text-[11px] text-stone-400">{ev.date}</span>
+                            </div>
+                          </div>
+                          <p className="text-stone-700 leading-relaxed">{ev.feedbackComment}</p>
+                          {ev.suggestedAction && (
+                            <div className="text-[11px] text-emerald-900 font-medium">
+                              <strong>Orientação de Estudo:</strong> {ev.suggestedAction}
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
           </div>
         )}
@@ -934,12 +1312,12 @@ export default function App() {
                 </div>
 
                 {/* University Filter */}
-                <div className="flex items-center space-x-2">
-                  <span className="text-xs text-stone-500 whitespace-nowrap">Universidade:</span>
+                <div className="flex flex-col sm:flex-row items-start sm:items-center gap-1.5 sm:gap-2">
+                  <span className="text-xs text-black font-semibold whitespace-nowrap">Universidade:</span>
                   <select
                     value={selectedUniversityFilter}
                     onChange={(e) => setSelectedUniversityFilter(e.target.value)}
-                    className="text-xs border border-stone-300 rounded-lg px-2.5 py-2 bg-white focus:outline-hidden focus:border-emerald-800"
+                    className="w-full sm:w-auto text-xs border border-stone-300 rounded-lg px-2.5 py-2 bg-white text-black focus:outline-hidden focus:border-emerald-800"
                   >
                     <option value="TODAS">Todas as Universidades</option>
                     {UNIVERSITIES.map(u => (
@@ -949,15 +1327,17 @@ export default function App() {
                 </div>
 
                 {/* Subject Filter */}
-                <div className="flex items-center space-x-2">
-                  <span className="text-xs text-stone-500 whitespace-nowrap">Disciplina:</span>
+                <div className="flex flex-col sm:flex-row items-start sm:items-center gap-1.5 sm:gap-2">
+                  <span className="text-xs text-black font-semibold whitespace-nowrap">Disciplina:</span>
                   <select
                     value={selectedSubjectFilter}
                     onChange={(e) => setSelectedSubjectFilter(e.target.value)}
-                    className="text-xs border border-stone-300 rounded-lg px-2.5 py-2 bg-white focus:outline-hidden focus:border-emerald-800"
+                    className="w-full sm:w-auto text-xs border border-stone-300 rounded-lg px-2.5 py-2 bg-white text-black focus:outline-hidden focus:border-emerald-800"
                   >
-                    <option value="TODAS">Todas as Disciplinas</option>
-                    {SUBJECTS.map(s => (
+                    <option value="TODAS">
+                      {currentUser.role === 'student' ? 'Todas as Minhas Disciplinas' : 'Todas as Disciplinas'}
+                    </option>
+                    {availableSubjectOptions.map(s => (
                       <option key={s} value={s}>{s}</option>
                     ))}
                   </select>
@@ -1299,7 +1679,8 @@ export default function App() {
                             <button
                               onClick={() => {
                                 setSelectedVideoId(q.videoLessonId!);
-                                setActiveNav('videos');
+                                setMaterialsSubTab('videos');
+                                setActiveNav('materials');
                               }}
                               className="text-xs text-emerald-900 hover:text-emerald-950 font-bold flex items-center space-x-1.5"
                             >
@@ -1663,195 +2044,18 @@ export default function App() {
         )}
 
         {/* ------------------------------------------------------------ */}
-        {/* VIEW E: MANUAIS TEÓRICOS DE ESTUDO */}
+        {/* UNIFIED VIEW: AULAS & MANUAIS DE ESTUDO */}
         {/* ------------------------------------------------------------ */}
-        {activeNav === 'manuals' && (
+        {(activeNav === 'materials' || (activeNav as string) === 'manuals' || (activeNav as string) === 'videos') && (
           <div className="max-w-6xl mx-auto space-y-6 animate-fade-in">
             
-            <div>
-              <div className="text-xs text-stone-500 uppercase tracking-wider font-semibold">Biblioteca Acadêmica</div>
-              <h2 className="text-2xl font-serif font-bold text-stone-900">Manuais e Resumos Teóricos</h2>
-              <p className="text-xs sm:text-sm text-stone-600">
-                Conteúdo doutrinário, fórmulas deduzidas e regras ortográficas exigidas nas provas de Moçambique.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-              
-              {/* Left Column: List of manuals */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-stone-500 uppercase tracking-wider block">
-                    Manuais Disponíveis ({studyManualsList.length})
-                  </span>
-                  {currentUser.role === 'teacher' && (
-                    <button
-                      onClick={() => setActiveNav('teacher_panel')}
-                      className="text-[10px] text-emerald-800 font-bold hover:underline"
-                    >
-                      + Novo Manual
-                    </button>
-                  )}
-                </div>
-                {studyManualsList.map(manual => (
-                  <div
-                    key={manual.id}
-                    onClick={() => {
-                      setSelectedManualId(manual.id);
-                      setManualChapterIdx(0);
-                    }}
-                    className={`p-4 rounded-xl border transition cursor-pointer space-y-1.5 ${
-                      selectedManualId === manual.id
-                        ? 'border-emerald-800 bg-white ring-1 ring-emerald-800 shadow-2xs'
-                        : 'border-stone-200 bg-white hover:border-stone-400'
-                    }`}
-                  >
-                    <div className="text-[11px] text-stone-500 flex items-center justify-between">
-                      <span className="font-semibold text-emerald-900">{manual.subject}</span>
-                      <span>{manual.readTimeMinutes} min</span>
-                    </div>
-                    <h4 className="font-serif font-bold text-sm text-stone-900 leading-snug">
-                      {manual.title}
-                    </h4>
-                    <div className="flex items-center justify-between pt-1">
-                      <p className="text-[11px] text-stone-500">
-                        Foco: {manual.universityFocus}
-                      </p>
-                      {currentUser.role === 'teacher' && manual.authorId === currentUser.id && (
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setConfirmDeleteModal({ type: 'manual', id: manual.id, title: manual.title });
-                          }}
-                          className="text-stone-400 hover:text-rose-600 p-1 rounded hover:bg-rose-50 transition"
-                          title="Eliminar este seu manual"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              {/* Right Column: Active Manual Reader */}
-              <div className="lg:col-span-3 bg-white p-6 sm:p-8 rounded-xl border border-stone-200 shadow-2xs space-y-6">
-                
-                {/* Header of the manual */}
-                <div className="border-b border-stone-200 pb-4 space-y-2">
-                  <div className="text-xs text-stone-500">
-                    {currentManual.subject} · {currentManual.universityFocus} · {currentManual.readTimeMinutes} min de leitura
-                  </div>
-                  <h3 className="text-xl sm:text-2xl font-serif font-bold text-stone-900">
-                    {currentManual.title}
-                  </h3>
-
-                  {currentManual.fileMeta && (
-                    <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-xl flex items-center justify-between mt-2">
-                      <div className="flex items-center space-x-2.5">
-                        <File className="w-5 h-5 text-emerald-800" />
-                        <div>
-                          <div className="text-xs font-bold text-stone-900">{currentManual.fileMeta.name}</div>
-                          <div className="text-[10px] text-stone-500">Arquivo Original Carregado ({currentManual.fileMeta.size})</div>
-                        </div>
-                      </div>
-                      {currentManual.fileMeta.url && (
-                        <a
-                          href={currentManual.fileMeta.url}
-                          download={currentManual.fileMeta.name}
-                          className="px-3 py-1.5 bg-emerald-850 hover:bg-emerald-950 text-white text-xs font-bold rounded-lg shadow-xs transition flex items-center space-x-1"
-                        >
-                          <Download className="w-3.5 h-3.5" />
-                          <span>Baixar Manual</span>
-                        </a>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                {/* Chapter selector tabs */}
-                <div className="flex items-center space-x-2 border-b border-stone-100 pb-2 overflow-x-auto text-xs">
-                  {currentManual.chapters.map((chap, idx) => (
-                    <button
-                      key={idx}
-                      onClick={() => setManualChapterIdx(idx)}
-                      className={`px-3 py-1.5 rounded-lg whitespace-nowrap transition font-medium ${
-                        manualChapterIdx === idx
-                          ? 'bg-emerald-900 text-white font-bold'
-                          : 'text-stone-600 hover:bg-stone-100'
-                      }`}
-                    >
-                      {chap.title}
-                    </button>
-                  ))}
-                </div>
-
-                {/* Chapter Content Body */}
-                {(() => {
-                  const chap = currentManual.chapters[manualChapterIdx] || currentManual.chapters[0];
-                  return (
-                    <div className="space-y-6 text-sm sm:text-base text-stone-800 leading-relaxed font-normal">
-                      <h4 className="font-serif font-bold text-lg text-emerald-950">
-                        {chap.title}
-                      </h4>
-
-                      <div className="space-y-3">
-                        {chap.content.map((p, idx) => (
-                          <p key={idx} className="leading-relaxed">
-                            {p}
-                          </p>
-                        ))}
-                      </div>
-
-                      {/* Formulas Box */}
-                      {chap.keyFormulas && chap.keyFormulas.length > 0 && (
-                        <div className="p-4 bg-stone-50 border border-stone-200 rounded-xl space-y-2">
-                          <span className="text-xs font-bold text-stone-600 uppercase tracking-wider block">
-                            Formulário Rápido de Aplicação:
-                          </span>
-                          <div className="space-y-1 text-xs sm:text-sm font-mono text-emerald-950">
-                            {chap.keyFormulas.map((f, idx) => (
-                              <div key={idx} className="p-1.5 bg-white border border-stone-200 rounded">
-                                {f}
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Dica da comissão de exame */}
-                      {chap.tips && (
-                        <div className="p-4 bg-amber-50/70 border border-amber-200 rounded-xl text-xs sm:text-sm text-amber-950 flex items-start space-x-2.5">
-                          <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5 text-amber-700" />
-                          <div>
-                            <strong className="block font-serif text-stone-900">Dica de Exame de Admissão:</strong>
-                            <span>{chap.tips}</span>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })()}
-
-              </div>
-
-            </div>
-
-          </div>
-        )}
-
-        {/* ------------------------------------------------------------ */}
-        {/* VIEW F: VIDEOAULAS EXPLICATIVAS */}
-        {/* ------------------------------------------------------------ */}
-        {activeNav === 'videos' && (
-          <div className="max-w-6xl mx-auto space-y-6 animate-fade-in">
-            
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            {/* Header & Unified Controls */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-stone-200 pb-5">
               <div>
-                <div className="text-xs text-stone-500 uppercase tracking-wider font-semibold">Aulas Multimídia</div>
-                <h2 className="text-2xl font-serif font-bold text-stone-900">Videoaulas com Resolução Comentada</h2>
+                <div className="text-xs text-stone-500 uppercase tracking-wider font-semibold">Biblioteca Multimídia & Conteúdo Teórico</div>
+                <h2 className="text-2xl font-serif font-bold text-stone-900">Aulas & Manuais de Estudo</h2>
                 <p className="text-xs sm:text-sm text-stone-600">
-                  Aulas gravadas por docentes de referência, detalhando resoluções oficiais passo a passo.
+                  Videoaulas gravadas com resolução passo a passo e manuais teóricos com formulários de apoio às provas.
                 </p>
               </div>
 
@@ -1861,11 +2065,40 @@ export default function App() {
                   className="px-3.5 py-2 bg-emerald-850 hover:bg-emerald-950 text-white font-bold text-xs rounded-xl shadow-xs transition flex items-center space-x-1.5 shrink-0 self-start sm:self-auto"
                 >
                   <PlusCircle className="w-4 h-4" />
-                  <span>+ Introduzir Vídeo Aula</span>
+                  <span>Publicar Conteúdo</span>
                 </button>
               )}
             </div>
 
+            {/* Segmented Sub-Tab Switcher */}
+            <div className="flex items-center gap-2 p-1.5 bg-stone-100 rounded-xl max-w-md">
+              <button
+                onClick={() => setMaterialsSubTab('videos')}
+                className={`flex-1 flex items-center justify-center space-x-2 py-2 px-3 rounded-lg text-xs font-bold transition ${
+                  materialsSubTab === 'videos'
+                    ? 'bg-white text-emerald-900 shadow-2xs'
+                    : 'text-stone-600 hover:text-stone-900'
+                }`}
+              >
+                <Film className="w-4 h-4" />
+                <span>Videoaulas ({studentAllowedVideos.length})</span>
+              </button>
+
+              <button
+                onClick={() => setMaterialsSubTab('manuals')}
+                className={`flex-1 flex items-center justify-center space-x-2 py-2 px-3 rounded-lg text-xs font-bold transition ${
+                  materialsSubTab === 'manuals'
+                    ? 'bg-white text-emerald-900 shadow-2xs'
+                    : 'text-stone-600 hover:text-stone-900'
+                }`}
+              >
+                <BookOpen className="w-4 h-4" />
+                <span>Manuais Teóricos ({studentAllowedManuals.length})</span>
+              </button>
+            </div>
+
+            {/* SUB-TAB 1: VIDEOAULAS */}
+            {materialsSubTab === 'videos' && (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               
               {/* Left 2 Cols: Video Player & Overview */}
@@ -1989,10 +2222,15 @@ export default function App() {
                 {/* Other video lessons */}
                 <div className="bg-white p-5 rounded-xl border border-stone-200 shadow-2xs space-y-3">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-stone-700">
-                    Aulas Disponíveis ({videoLessonsList.length})
+                    Aulas Disponíveis ({studentAllowedVideos.length})
                   </h4>
                   <div className="space-y-2.5">
-                    {videoLessonsList.map(v => (
+                    {studentAllowedVideos.length === 0 ? (
+                      <div className="p-4 text-center text-xs text-stone-500 bg-stone-50 rounded-lg border border-dashed border-stone-300">
+                        Nenhuma videoaula para as suas disciplinas inscritas ({myEnrolledSubjects.join(', ')}).
+                      </div>
+                    ) : (
+                      studentAllowedVideos.map(v => (
                       <div
                         key={v.id}
                         onClick={() => setSelectedVideoId(v.id)}
@@ -2025,13 +2263,202 @@ export default function App() {
                         </h5>
                         <p className="text-[11px] text-stone-500">{v.instructor}</p>
                       </div>
-                    ))}
+                    ))
+                  )}
                   </div>
                 </div>
 
               </div>
 
             </div>
+
+            )}
+
+            {/* SUB-TAB 2: MANUAIS TEÓRICOS */}
+            {materialsSubTab === 'manuals' && (
+            <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
+              
+              {/* Left Column: List of manuals */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-stone-500 uppercase tracking-wider block">
+                    Manuais Disponíveis ({studentAllowedManuals.length})
+                  </span>
+                  {currentUser.role === 'teacher' && (
+                    <button
+                      onClick={() => setActiveNav('teacher_panel')}
+                      className="text-[10px] text-emerald-800 font-bold hover:underline"
+                    >
+                      + Novo Manual
+                    </button>
+                  )}
+                </div>
+
+                {studentAllowedManuals.length === 0 ? (
+                  <div className="p-4 text-center text-xs text-stone-500 bg-white rounded-xl border border-stone-200">
+                    Nenhum manual para as suas disciplinas inscritas ({myEnrolledSubjects.join(', ')}).
+                  </div>
+                ) : (
+                  studentAllowedManuals.map(manual => (
+                  <div
+                    key={manual.id}
+                    onClick={() => {
+                      setSelectedManualId(manual.id);
+                      setManualChapterIdx(0);
+                    }}
+                    className={`p-4 rounded-xl border transition cursor-pointer space-y-1.5 ${
+                      selectedManualId === manual.id
+                        ? 'border-emerald-800 bg-white ring-1 ring-emerald-800 shadow-2xs'
+                        : 'border-stone-200 bg-white hover:border-stone-400'
+                    }`}
+                  >
+                    <div className="text-[11px] text-stone-500 flex items-center justify-between">
+                      <span className="font-semibold text-emerald-900">{manual.subject}</span>
+                      <span>{manual.readTimeMinutes} min</span>
+                    </div>
+                    <h4 className="font-serif font-bold text-sm text-stone-900 leading-snug">
+                      {manual.title}
+                    </h4>
+                    <div className="flex items-center justify-between pt-1">
+                      <p className="text-[11px] text-stone-500">
+                        Foco: {manual.universityFocus}
+                      </p>
+                      {currentUser.role === 'teacher' && manual.authorId === currentUser.id && (
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setConfirmDeleteModal({ type: 'manual', id: manual.id, title: manual.title });
+                          }}
+                          className="text-stone-400 hover:text-rose-600 p-1 rounded hover:bg-rose-50 transition"
+                          title="Eliminar este seu manual"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))
+              )}
+              </div>
+
+              {/* Right Column: Active Manual Reader */}
+              {currentManual ? (
+                <div className="lg:col-span-3 bg-white p-6 sm:p-8 rounded-xl border border-stone-200 shadow-2xs space-y-6">
+                  
+                  {/* Header of the manual */}
+                  <div className="border-b border-stone-200 pb-4 space-y-2">
+                    <div className="text-xs text-stone-500">
+                      {currentManual.subject} · {currentManual.universityFocus} · {currentManual.readTimeMinutes} min de leitura
+                    </div>
+                    <h3 className="text-xl sm:text-2xl font-serif font-bold text-stone-900">
+                      {currentManual.title}
+                    </h3>
+
+                    {currentManual.fileMeta && (
+                      <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-xl flex items-center justify-between mt-2">
+                        <div className="flex items-center space-x-2.5">
+                          <File className="w-5 h-5 text-emerald-800" />
+                          <div>
+                            <div className="text-xs font-bold text-stone-900">{currentManual.fileMeta.name}</div>
+                            <div className="text-[10px] text-stone-500">Arquivo Original Carregado ({currentManual.fileMeta.size})</div>
+                          </div>
+                        </div>
+                        {currentManual.fileMeta.url && (
+                          <a
+                            href={currentManual.fileMeta.url}
+                            download={currentManual.fileMeta.name}
+                            className="px-3 py-1.5 bg-emerald-850 hover:bg-emerald-950 text-white text-xs font-bold rounded-lg shadow-xs transition flex items-center space-x-1"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            <span>Baixar Manual</span>
+                          </a>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Chapter selector tabs */}
+                  <div className="flex items-center space-x-2 border-b border-stone-100 pb-2 overflow-x-auto text-xs">
+                    {currentManual.chapters.map((chap, idx) => (
+                      <button
+                        key={idx}
+                        onClick={() => setManualChapterIdx(idx)}
+                        className={`px-3 py-1.5 rounded-lg whitespace-nowrap transition font-medium ${
+                          manualChapterIdx === idx
+                            ? 'bg-emerald-900 text-white font-bold'
+                            : 'text-stone-600 hover:bg-stone-100'
+                        }`}
+                      >
+                        {chap.title}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Chapter Content Body */}
+                  {(() => {
+                    const chap = currentManual.chapters[manualChapterIdx] || currentManual.chapters[0];
+                    return (
+                      <div className="space-y-6 text-sm sm:text-base text-stone-800 leading-relaxed font-normal">
+                        <h4 className="font-serif font-bold text-lg text-emerald-950">
+                          {chap.title}
+                        </h4>
+
+                        <div className="space-y-3">
+                          {chap.content.map((p, idx) => (
+                            <p key={idx} className="leading-relaxed">
+                              {p}
+                            </p>
+                          ))}
+                        </div>
+
+                        {/* Formulas Box */}
+                        {chap.keyFormulas && chap.keyFormulas.length > 0 && (
+                          <div className="p-4 bg-stone-50 border border-stone-200 rounded-xl space-y-2">
+                            <span className="text-xs font-bold text-stone-600 uppercase tracking-wider block">
+                              Formulário Rápido de Aplicação:
+                            </span>
+                            <div className="space-y-1 text-xs sm:text-sm font-mono text-emerald-950">
+                              {chap.keyFormulas.map((f, idx) => (
+                                <div key={idx} className="p-1.5 bg-white border border-stone-200 rounded">
+                                  {f}
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Dica da comissão de exame */}
+                        {chap.tips && (
+                          <div className="p-4 bg-amber-50/70 border border-amber-200 rounded-xl text-xs sm:text-sm text-amber-950 flex items-start space-x-2.5">
+                            <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5 text-amber-700" />
+                            <div>
+                              <strong className="block font-serif text-stone-900">Dica de Exame de Admissão:</strong>
+                              <span>{chap.tips}</span>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+
+                </div>
+              ) : (
+                <div className="lg:col-span-3 bg-white p-12 rounded-xl border border-stone-200 shadow-2xs text-center space-y-2">
+                  <div className="w-12 h-12 rounded-2xl bg-stone-100 text-stone-400 flex items-center justify-center mx-auto">
+                    <FileText className="w-6 h-6" />
+                  </div>
+                  <h3 className="font-serif font-bold text-base text-stone-900">
+                    Nenhum manual selecionado
+                  </h3>
+                  <p className="text-xs text-stone-500 max-w-sm mx-auto">
+                    Selecione um manual na lista lateral para iniciar os seus estudos.
+                  </p>
+                </div>
+              )}
+
+            </div>
+
+            )}
 
           </div>
         )}
@@ -2157,7 +2584,7 @@ export default function App() {
                           <td className="px-6 py-4 text-right whitespace-nowrap">
                             <button
                               onClick={() => {
-                                const ex = EXAMS_LIST.find(e => e.id === att.examId) || EXAMS_LIST[0];
+                                const ex = examsList.find(e => e.id === att.examId) || studentAllowedExams[0] || examsList[0];
                                 startStudyExam(ex);
                               }}
                               className="text-xs text-emerald-800 hover:text-emerald-950 font-bold"
@@ -2185,6 +2612,13 @@ export default function App() {
             examsList={examsList}
             studyManualsList={studyManualsList}
             videoLessonsList={videoLessonsList}
+            registeredStudents={allRegisteredStudents}
+            evaluations={evaluations}
+            onAddEvaluation={handleAddEvaluation}
+            onDeleteEvaluation={handleDeleteEvaluation}
+            academicMessages={academicMessages}
+            onSendMessage={handleSendMessage}
+            allAttempts={attempts}
             onAddExam={handleAddExam}
             onDeleteExam={handleDeleteExam}
             onAddStudyManual={handleAddStudyManual}
@@ -2192,6 +2626,83 @@ export default function App() {
             onAddVideoLesson={handleAddVideoLesson}
             onDeleteVideoLesson={handleDeleteVideoLesson}
             onAddQuestionToExam={handleAddQuestionToExam}
+            onOpenSwitchRole={() => {
+              setAuthModalInitialRole('student');
+              setAuthModalOpen(true);
+            }}
+          />
+        )}
+
+        {/* ------------------------------------------------------------ */}
+        {/* VIEW I.2: ACESSO NÃO AUTORIZADO AO PAINEL DOCENTE */}
+        {/* ------------------------------------------------------------ */}
+        {activeNav === 'teacher_panel' && currentUser.role !== 'teacher' && (
+          <div className="bg-white rounded-2xl p-8 sm:p-10 border border-stone-200 shadow-md max-w-xl mx-auto space-y-6 text-center animate-fade-in font-sans my-8">
+            <div className="w-16 h-16 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center mx-auto border border-rose-200">
+              <ShieldCheck className="w-8 h-8" />
+            </div>
+
+            <div className="space-y-2">
+              <span className="text-[11px] font-bold bg-rose-100 text-rose-950 px-3 py-1 rounded-full uppercase tracking-wider">
+                Acesso Não Autorizado
+              </span>
+              <h2 className="text-2xl font-serif font-bold text-stone-900">
+                Área Restrita ao Corpo Docente
+              </h2>
+              <p className="text-xs sm:text-sm text-stone-600 leading-relaxed max-w-md mx-auto">
+                O registo público desta aplicação destina-se <strong>exclusivamente aos estudantes</strong>. 
+                Nenhum utilizador pode seleccionar, solicitar automaticamente ou atribuir a si próprio o perfil de professor.
+                O acesso docente requer convite administrativo com token seguro de utilização única.
+              </p>
+            </div>
+
+            <div className="p-4 bg-stone-50 rounded-xl border border-stone-200 text-xs text-stone-600 text-left space-y-1">
+              <div><strong>Utilizador atual:</strong> {currentUser.name} ({currentUser.email})</div>
+              <div><strong>Perfil atribuído:</strong> {currentUser.role.toUpperCase()}</div>
+              <div className="text-[11px] text-stone-500 pt-1">
+                Se é um professor convidado, ative a sua conta utilizando o token recebido no seu e-mail institucional.
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+              <button
+                onClick={() => setActiveNav('dashboard')}
+                className="w-full sm:w-auto px-5 py-2.5 bg-emerald-850 hover:bg-emerald-950 text-white rounded-xl text-xs font-bold transition cursor-pointer"
+              >
+                Voltar ao Painel do Aluno
+              </button>
+              <button
+                onClick={() => {
+                  setAuthModalOpen(true);
+                }}
+                className="w-full sm:w-auto px-5 py-2.5 border border-stone-300 hover:bg-stone-50 text-stone-800 rounded-xl text-xs font-bold transition cursor-pointer"
+              >
+                Ativar Convite Docente
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ------------------------------------------------------------ */}
+        {/* VIEW J: PAINEL ADMINISTRATIVO CENTRAL */}
+        {/* ------------------------------------------------------------ */}
+        {activeNav === 'admin_panel' && currentUser.role === 'admin' && (
+          <AdminPanel
+            admin={currentUser as AdminProfile}
+            allAccounts={allAccounts}
+            onUpdateAccounts={(updated) => {
+              setAllAccounts(updated);
+              try {
+                localStorage.setItem('em_all_registered_accounts', JSON.stringify(updated));
+              } catch (e) {
+                console.error(e);
+              }
+            }}
+            examsList={examsList}
+            onDeleteExam={handleDeleteExam}
+            onAddExam={handleAddExam}
+            studyManualsList={studyManualsList}
+            videoLessonsList={videoLessonsList}
             onOpenSwitchRole={() => {
               setAuthModalInitialRole('student');
               setAuthModalOpen(true);
@@ -2392,6 +2903,43 @@ export default function App() {
                       />
                     </div>
                   </div>
+
+                  {/* Disciplinas Inscritas para Avaliação */}
+                  <div className="space-y-2 pt-3 border-t border-stone-200">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-bold text-stone-800">
+                        Disciplinas em que está Inscrito para Acompanhamento
+                      </label>
+                      <span className="text-[11px] text-emerald-800 font-bold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                        {myEnrolledSubjects.length} selecionada(s)
+                      </span>
+                    </div>
+
+                    <p className="text-xs text-stone-500">
+                      Selecione as disciplinas do seu exame de admissão para acompanhamento e avaliações:
+                    </p>
+
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {SUBJECTS.map(sub => {
+                        const isEnrolled = myEnrolledSubjects.includes(sub);
+                        return (
+                          <button
+                            key={sub}
+                            type="button"
+                            onClick={() => handleToggleStudentSubject(sub)}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition flex items-center space-x-1.5 ${
+                              isEnrolled
+                                ? 'bg-emerald-850 text-white border-emerald-950 shadow-2xs'
+                                : 'bg-stone-50 text-stone-700 border-stone-200 hover:bg-stone-100'
+                            }`}
+                          >
+                            {isEnrolled && <CheckCircle2 className="w-3.5 h-3.5 text-amber-300" />}
+                            <span>{sub}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
               )}
 
@@ -2414,21 +2962,56 @@ export default function App() {
 
       </main>
 
-      {/* Global Auth Modal with Student and Teacher registration */}
+      {/* Global Auth Modal with Student registration and controlled Teacher Invitation activation */}
       <AuthModal
         isOpen={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
+        onClose={() => {
+          setAuthModalOpen(false);
+          setAuthInviteToken(undefined);
+        }}
         currentUser={currentUser}
         initialRole={authModalInitialRole}
+        initialInviteToken={authInviteToken}
         onLogin={(account) => {
           setCurrentUser(account);
-          if (account.role === 'teacher') {
+          if (account.role === 'admin') {
+            setActiveNav('admin_panel');
+          } else if (account.role === 'teacher') {
             setActiveNav('teacher_panel');
           } else {
             setActiveNav('dashboard');
           }
         }}
       />
+
+      {/* AI Tutor Modal (Pastor IA) */}
+      <AITutorModal
+        isOpen={aiTutorOpen}
+        onClose={() => setAiTutorOpen(false)}
+        studentTargetCourse={(currentUser as StudentProfile).targetCourse || 'Engenharia Informática'}
+        studentTargetUniversity={(currentUser as StudentProfile).targetUniversity || 'UEM'}
+      />
+
+      {/* Personalized Study Plan Modal */}
+      <StudyPlanModal
+        isOpen={studyPlanOpen}
+        onClose={() => setStudyPlanOpen(false)}
+        targetCourse={(currentUser as StudentProfile).targetCourse || 'Engenharia Informática'}
+        targetUniversity={(currentUser as StudentProfile).targetUniversity || 'UEM'}
+      />
+
+      {/* Floating Action Button: Pastor IA / Tutor Inteligente (Posicionado acima da barra inferior móvel) */}
+      <button
+        onClick={() => setAiTutorOpen(true)}
+        className="fixed bottom-20 md:bottom-6 right-4 sm:right-6 z-40 bg-emerald-850 hover:bg-emerald-950 text-amber-300 font-serif font-bold px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-full shadow-2xl border-2 border-amber-400/80 flex items-center space-x-2 transition-transform hover:scale-105 active:scale-95 cursor-pointer group"
+        title="Pastor IA: Esclarecer Dúvidas com o Tutor Inteligente"
+      >
+        <Sparkles className="w-5 h-5 text-amber-300 animate-pulse" />
+        <span className="text-xs sm:text-sm text-white font-sans font-bold">Pastor IA</span>
+        <span className="bg-amber-400 text-stone-950 text-[10px] font-black px-1.5 py-0.5 rounded-full uppercase">
+          Tutor
+        </span>
+      </button>
 
       {/* Global Deletion Confirmation Modal */}
       {confirmDeleteModal && (
@@ -2483,22 +3066,178 @@ export default function App() {
       )}
 
       {/* ============================================================ */}
+      {/* MODAL: ESTUDANTE TIRA DÚVIDA COM PROFESSOR DA DISCIPLINA */}
+      {/* ============================================================ */}
+      {studentQuestionModalTeacher && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/60 backdrop-blur-xs animate-fade-in">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-stone-200 space-y-4">
+            <div className="flex items-center justify-between border-b border-stone-100 pb-3">
+              <div>
+                <span className="text-[11px] text-stone-400 uppercase tracking-wider font-semibold">Tira-Dúvidas Acadêmico</span>
+                <h3 className="font-serif font-bold text-lg text-stone-900">
+                  Dúvida com {studentQuestionModalTeacher.teacher.name}
+                </h3>
+                <span className="text-xs text-emerald-800 font-medium">
+                  Disciplina: {studentQuestionModalTeacher.subject} · {studentQuestionModalTeacher.teacher.institution}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setStudentQuestionModalTeacher(null)}
+                className="text-stone-400 hover:text-stone-700 p-1"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Past Messages with this teacher */}
+            <div className="max-h-48 overflow-y-auto space-y-2 py-2 text-xs">
+              {academicMessages.filter(
+                m => m.studentId === currentUser.id && m.teacherId === studentQuestionModalTeacher.teacher.id
+              ).length === 0 ? (
+                <div className="text-center py-4 text-stone-400 text-xs">
+                  Você ainda não enviou mensagens a este professor. Escreva sua dúvida pedagógica abaixo:
+                </div>
+              ) : (
+                academicMessages
+                  .filter(m => m.studentId === currentUser.id && m.teacherId === studentQuestionModalTeacher.teacher.id)
+                  .map(msg => (
+                    <div
+                      key={msg.id}
+                      className={`flex flex-col ${msg.senderRole === 'student' ? 'items-end' : 'items-start'}`}
+                    >
+                      <div className="text-[10px] text-stone-400 mb-0.5 px-1">
+                        {msg.senderRole === 'student' ? 'Você' : studentQuestionModalTeacher.teacher.name} · {msg.timestamp}
+                      </div>
+                      <div
+                        className={`p-2.5 rounded-xl text-xs max-w-[85%] ${
+                          msg.senderRole === 'student'
+                            ? 'bg-emerald-850 text-white rounded-tr-xs'
+                            : 'bg-stone-100 text-stone-900 rounded-tl-xs border border-stone-200'
+                        }`}
+                      >
+                        {msg.message}
+                      </div>
+                    </div>
+                  ))
+              )}
+            </div>
+
+            <form onSubmit={handleSendStudentQuestion} className="space-y-3 pt-2 border-t border-stone-100">
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-stone-800">Sua Dúvida Pedagógica *</label>
+                <textarea
+                  rows={3}
+                  required
+                  placeholder={`Escreva sua dúvida sobre a prova ou exercício de ${studentQuestionModalTeacher.subject}...`}
+                  value={studentQuestionText}
+                  onChange={(e) => setStudentQuestionText(e.target.value)}
+                  className="w-full text-xs p-2.5 border border-stone-300 rounded-xl focus:outline-hidden focus:border-emerald-800 resize-none"
+                />
+              </div>
+
+              <div className="flex space-x-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setStudentQuestionModalTeacher(null)}
+                  className="flex-1 py-2 border border-stone-300 text-stone-700 rounded-xl text-xs font-semibold hover:bg-stone-50"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={!studentQuestionText.trim()}
+                  className="flex-1 py-2 bg-emerald-850 hover:bg-emerald-950 disabled:opacity-50 text-white rounded-xl text-xs font-bold shadow-xs flex items-center justify-center space-x-1.5"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>Enviar para o Professor</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================ */}
       {/* 3. FOOTER INSTITUCIONAL */}
       {/* ============================================================ */}
-      <footer className="border-t border-stone-200 bg-white py-6 mt-12 text-stone-500 text-xs">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center space-x-2">
-            <span className="font-serif font-bold text-emerald-950">Exame Master Moçambique</span>
-            <span>·</span>
-            <span>Plataforma Preparatória Universitária</span>
+      <footer className="border-t border-white/40 bg-white/88 backdrop-blur-md py-6 mt-12 text-black text-xs">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 w-full flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="space-y-1 text-center sm:text-left">
+            <div className="flex items-center space-x-2 justify-center sm:justify-start">
+              <span className="font-serif font-bold text-emerald-950">Exame Master</span>
+              <span className="text-stone-400">·</span>
+              <span className="text-stone-700 font-serif italic">"Prepare-se hoje. Conquiste a sua vaga amanhã."</span>
+            </div>
+            <p className="text-[11px] text-stone-500 font-mono">
+              Package: mz.co.examemaster · Moçambique · Sistema Offline-First Integrado
+            </p>
           </div>
 
           <div className="text-[11px] text-stone-500 text-center sm:text-right">
-            <span>UEM · UP · UniZambeze · UJC · UniLúrio · ISRI</span>
-            <span className="block mt-0.5">Construído em conformidade com as matrizes curriculares e editais de admissão vigentes.</span>
+            <span className="font-semibold text-stone-700">UEM · UP · UniLúrio · UniZambeze · UniPúnguè · UniRovuma · UJC · ISRI</span>
+            <span className="block mt-0.5">Construído em conformidade com as matrizes curriculares e editais de admissão universitária de Moçambique.</span>
           </div>
         </div>
       </footer>
+
+      {/* ============================================================ */}
+      {/* BARRA INFERIOR MÓVEL (Requisito 23: 5 Itens Obrigatórios)   */}
+      {/* 1. Início, 2. Estudar, 3. Exames, 4. Desempenho, 5. Perfil */}
+      {/* ============================================================ */}
+      <nav 
+        aria-label="Navegação Móvel Inferior"
+        className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-stone-200 shadow-2xl md:hidden"
+      >
+        <div className="grid grid-cols-5 h-16 max-w-lg mx-auto items-center px-1">
+          {(currentUser.role === 'admin'
+            ? [
+                { id: 'admin_panel', label: 'Início', icon: ShieldCheck },
+                { id: 'materials', label: 'Estudar', icon: Film },
+                { id: 'exams', label: 'Exames', icon: BookOpen },
+                { id: 'analytics', label: 'Auditoria', icon: BarChart3 },
+                { id: 'profile', label: 'Perfil', icon: User },
+              ]
+            : currentUser.role === 'teacher'
+            ? [
+                { id: 'dashboard', label: 'Início', icon: Compass },
+                { id: 'materials', label: 'Estudar', icon: Film },
+                { id: 'exams', label: 'Exames', icon: BookOpen },
+                { id: 'teacher_panel', label: 'Docente', icon: Award },
+                { id: 'profile', label: 'Perfil', icon: User },
+              ]
+            : [
+                { id: 'dashboard', label: 'Início', icon: Compass },
+                { id: 'materials', label: 'Estudar', icon: Film },
+                { id: 'exams', label: 'Exames', icon: BookOpen },
+                { id: 'analytics', label: 'Desempenho', icon: BarChart3 },
+                { id: 'profile', label: 'Perfil', icon: User },
+              ]
+          ).map(item => {
+            const Icon = item.icon;
+            const isActive = activeNav === item.id || (item.id === 'materials' && (activeNav === 'manuals' || activeNav === 'videos'));
+            return (
+              <button
+                key={item.id}
+                onClick={() => setActiveNav(item.id as any)}
+                className={`flex flex-col items-center justify-center py-1 transition-colors relative cursor-pointer ${
+                  isActive ? 'text-emerald-950 font-bold' : 'text-stone-700 hover:text-stone-900'
+                }`}
+              >
+                {isActive && (
+                  <span className="absolute top-0 left-2 right-2 h-0.5 bg-emerald-850 rounded-full" />
+                )}
+                <div className={`p-1 rounded-lg transition-transform ${isActive ? 'bg-emerald-100 text-emerald-900 scale-105' : 'text-stone-600'}`}>
+                  <Icon className="w-4 h-4" />
+                </div>
+                <span className="text-[10px] tracking-tight truncate max-w-[62px]">
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
 
     </div>
   );

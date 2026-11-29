@@ -1331,8 +1331,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                       <a
                         href={exam.fileMeta.url}
                         download={exam.fileMeta.name}
-                        target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                         className="px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-100 rounded-lg border border-stone-200 transition flex items-center space-x-1"
                       >
                         <Download className="w-3.5 h-3.5" />
@@ -1435,8 +1434,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                       <a
                         href={manual.fileMeta.url}
                         download={manual.fileMeta.name}
-                        target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                         className="px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-100 rounded-lg border border-stone-200 transition flex items-center space-x-1"
                       >
                         <Download className="w-3.5 h-3.5" />

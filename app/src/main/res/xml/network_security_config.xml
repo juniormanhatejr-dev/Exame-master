@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Bloqueia todo o tráfego HTTP não encriptado (cleartext), impedindo redireccionamentos HTTP de tracking/publicidade -->
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+
+    <!-- Domínios oficiais autorizados para conteúdos educativos do Exame Master -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">examemaster.mz</domain>
+        <domain includeSubdomains="true">examemaster.co.mz</domain>
+        <domain includeSubdomains="true">commondatastorage.googleapis.com</domain>
+    </domain-config>
+</network-security-config>

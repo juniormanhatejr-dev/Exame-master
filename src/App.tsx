@@ -1422,8 +1422,7 @@ export default function App() {
                         <a
                           href={exam.fileMeta.url}
                           download={exam.fileMeta.name}
-                          target="_blank"
-                          rel="noreferrer"
+                          rel="noopener noreferrer"
                           className="px-4 py-2 bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-bold rounded-lg shadow-xs transition flex items-center space-x-1.5"
                         >
                           <Download className="w-3.5 h-3.5" />

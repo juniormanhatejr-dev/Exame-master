@@ -504,6 +504,17 @@ export default function App() {
     title: string;
   } | null>(null);
 
+  // In-app toast notification & clear history confirmation modal
+  const [appToast, setAppToast] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+  const [confirmClearHistory, setConfirmClearHistory] = useState<boolean>(false);
+
+  const showAppToast = (text: string, type: 'success' | 'error' = 'success') => {
+    setAppToast({ text, type });
+    window.setTimeout(() => {
+      setAppToast(prev => (prev?.text === text ? null : prev));
+    }, 4500);
+  };
+
   // Handlers for Teacher content management (Exams, Manuals, Videos, Questions)
   const handleAddExam = (exam: Exam) => {
     setExamsList(prev => [exam, ...prev]);
@@ -511,12 +522,12 @@ export default function App() {
   };
 
   const handleDeleteExam = (examId: string) => {
+    const target = examsList.find(ex => ex.id === examId);
+    if (target && target.authorId && currentUser.role === 'teacher' && target.authorId !== currentUser.id) {
+      showAppToast('Acesso restrito: Você só pode eliminar exames criados pelo seu próprio perfil docente.', 'error');
+      return;
+    }
     setExamsList(prev => {
-      const target = prev.find(ex => ex.id === examId);
-      if (target && target.authorId && currentUser.role === 'teacher' && target.authorId !== currentUser.id) {
-        alert('Acesso restrito: Você só pode eliminar exames criados pelo seu próprio perfil docente.');
-        return prev;
-      }
       const updated = prev.filter(ex => ex.id !== examId);
       if (selectedExamId === examId && updated.length > 0) {
         setSelectedExamId(updated[0].id);
@@ -545,12 +556,12 @@ export default function App() {
   };
 
   const handleDeleteStudyManual = (manualId: string) => {
+    const target = studyManualsList.find(m => m.id === manualId);
+    if (target && target.authorId && currentUser.role === 'teacher' && target.authorId !== currentUser.id) {
+      showAppToast('Acesso restrito: Você só pode eliminar manuais criados pelo seu próprio perfil docente.', 'error');
+      return;
+    }
     setStudyManualsList(prev => {
-      const target = prev.find(m => m.id === manualId);
-      if (target && target.authorId && currentUser.role === 'teacher' && target.authorId !== currentUser.id) {
-        alert('Acesso restrito: Você só pode eliminar manuais criados pelo seu próprio perfil docente.');
-        return prev;
-      }
       const updated = prev.filter(m => m.id !== manualId);
       if (selectedManualId === manualId && updated.length > 0) {
         setSelectedManualId(updated[0].id);
@@ -566,12 +577,12 @@ export default function App() {
   };
 
   const handleDeleteVideoLesson = (videoId: string) => {
+    const target = videoLessonsList.find(v => v.id === videoId);
+    if (target && target.authorId && currentUser.role === 'teacher' && target.authorId !== currentUser.id) {
+      showAppToast('Acesso restrito: Você só pode eliminar vídeo aulas criadas pelo seu próprio perfil docente.', 'error');
+      return;
+    }
     setVideoLessonsList(prev => {
-      const target = prev.find(v => v.id === videoId);
-      if (target && target.authorId && currentUser.role === 'teacher' && target.authorId !== currentUser.id) {
-        alert('Acesso restrito: Você só pode eliminar vídeo aulas criadas pelo seu próprio perfil docente.');
-        return prev;
-      }
       const updated = prev.filter(v => v.id !== videoId);
       if (selectedVideoId === videoId && updated.length > 0) {
         setSelectedVideoId(updated[0].id);
@@ -610,22 +621,22 @@ export default function App() {
 
   // Timer countdown hook for timed exam
   useEffect(() => {
-    let timer: NodeJS.Timeout | null = null;
-    if (activeNav === 'timed_quiz' && timedIsRunning && timedSecondsLeft > 0) {
-      timer = setInterval(() => {
-        setTimedSecondsLeft(prev => {
-          if (prev <= 1) {
-            clearInterval(timer!);
-            finishTimedExam();
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
+    if (activeNav !== 'timed_quiz' || !timedIsRunning || timedSecondsLeft <= 0) {
+      return;
     }
+    const timer = window.setInterval(() => {
+      setTimedSecondsLeft(prev => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
     return () => {
-      if (timer) clearInterval(timer);
+      window.clearInterval(timer);
     };
+  }, [activeNav, timedIsRunning]);
+
+  // Auto-submit when countdown reaches zero
+  useEffect(() => {
+    if (activeNav === 'timed_quiz' && timedIsRunning && timedSecondsLeft === 0) {
+      finishTimedExam();
+    }
   }, [activeNav, timedIsRunning, timedSecondsLeft]);
 
   // Formatter for time display (MM:SS or HH:MM:SS)
@@ -2525,12 +2536,8 @@ export default function App() {
                 </h3>
                 {studentAttempts.length > 0 && (
                   <button
-                    onClick={() => {
-                      if (confirm('Deseja limpar o seu histórico pessoal de simulados?')) {
-                        setAttempts(prev => prev.filter(att => att.studentId !== currentUser.id));
-                      }
-                    }}
-                    className="text-xs text-rose-600 hover:text-rose-800 font-semibold"
+                    onClick={() => setConfirmClearHistory(true)}
+                    className="text-xs text-rose-600 hover:text-rose-800 font-semibold cursor-pointer"
                   >
                     Limpar Meu Histórico
                   </button>
@@ -2948,8 +2955,8 @@ export default function App() {
                   Os dados são salvos automaticamente no armazenamento local do navegador.
                 </span>
                 <button
-                  onClick={() => alert('Configurações salvas com sucesso!')}
-                  className="px-5 py-2 bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-xs rounded-lg shadow-xs transition"
+                  onClick={() => showAppToast('Configurações do perfil guardadas com sucesso!', 'success')}
+                  className="px-5 py-2 bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-xs rounded-lg shadow-xs transition cursor-pointer"
                 >
                   Salvar Alterações
                 </button>
@@ -3012,6 +3019,73 @@ export default function App() {
           Tutor
         </span>
       </button>
+
+      {/* Global In-App Toast Notification */}
+      {appToast && (
+        <div
+          role="status"
+          className={`fixed top-20 right-4 z-50 max-w-sm px-4 py-3 rounded-xl shadow-2xl border flex items-center justify-between gap-3 animate-fade-in ${
+            appToast.type === 'error'
+              ? 'bg-rose-700 text-white border-rose-800'
+              : 'bg-emerald-800 text-white border-emerald-700'
+          }`}
+        >
+          <div className="flex items-center space-x-2 text-xs font-semibold">
+            {appToast.type === 'error' ? (
+              <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0" />
+            ) : (
+              <CheckCircle2 className="w-4 h-4 text-emerald-300 shrink-0" />
+            )}
+            <span>{appToast.text}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setAppToast(null)}
+            className="text-white/80 hover:text-white p-0.5 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Confirm Clear Personal History Modal */}
+      {confirmClearHistory && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/60 backdrop-blur-xs animate-fade-in">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-stone-200 space-y-4">
+            <div className="w-12 h-12 rounded-full bg-rose-100 text-rose-700 flex items-center justify-center mx-auto">
+              <AlertTriangle className="w-6 h-6" />
+            </div>
+            <div className="text-center space-y-2">
+              <h3 className="font-serif font-bold text-lg text-stone-900">
+                Limpar Histórico Pessoal
+              </h3>
+              <p className="text-xs text-stone-600 leading-relaxed">
+                Tem a certeza que deseja remover os seus registos pessoais de simulados concluídos? Esta ação não afeta outros utilizadores.
+              </p>
+            </div>
+            <div className="flex space-x-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setConfirmClearHistory(false)}
+                className="flex-1 py-2.5 border border-stone-300 rounded-xl text-xs font-semibold text-stone-700 hover:bg-stone-50 transition cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAttempts(prev => prev.filter(att => att.studentId !== currentUser.id));
+                  setConfirmClearHistory(false);
+                  showAppToast('Histórico pessoal de simulados limpo com sucesso.', 'success');
+                }}
+                className="flex-1 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold transition shadow-xs cursor-pointer"
+              >
+                Confirmar Limpeza
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Global Deletion Confirmation Modal */}
       {confirmDeleteModal && (

@@ -99,11 +99,18 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     title: string;
   } | null>(null);
 
-  // Success message toast
+  // Success & Error message toasts
   const [feedbackSuccess, setFeedbackSuccess] = useState<string | null>(null);
+  const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const showSuccess = (msg: string) => {
+    setFeedbackError(null);
     setFeedbackSuccess(msg);
     setTimeout(() => setFeedbackSuccess(null), 4500);
+  };
+  const showError = (msg: string) => {
+    setFeedbackSuccess(null);
+    setFeedbackError(msg);
+    setTimeout(() => setFeedbackError(null), 5000);
   };
 
   // -------------------------------------------------------------
@@ -212,7 +219,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     e.preventDefault();
 
     if (!contentTheme.trim()) {
-      alert('Por favor, informe o tema.');
+      showError('Por favor, informe o tema antes de publicar.');
       return;
     }
 
@@ -320,7 +327,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     if (deleteModal.type === 'exam') {
       const target = examsList.find(e => e.id === deleteModal.id);
       if (target && target.authorId && target.authorId !== teacher.id) {
-        alert('Acesso restrito: Você não tem permissão para eliminar exames publicados por outros docentes.');
+        showError('Acesso restrito: Você não tem permissão para eliminar exames publicados por outros docentes.');
         setDeleteModal(null);
         return;
       }
@@ -329,7 +336,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     } else if (deleteModal.type === 'manual') {
       const target = studyManualsList.find(m => m.id === deleteModal.id);
       if (target && target.authorId && target.authorId !== teacher.id) {
-        alert('Acesso restrito: Você não tem permissão para eliminar manuais de outros docentes.');
+        showError('Acesso restrito: Você não tem permissão para eliminar manuais de outros docentes.');
         setDeleteModal(null);
         return;
       }
@@ -338,7 +345,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     } else if (deleteModal.type === 'video') {
       const target = videoLessonsList.find(v => v.id === deleteModal.id);
       if (target && target.authorId && target.authorId !== teacher.id) {
-        alert('Acesso restrito: Você não tem permissão para eliminar vídeos de outros docentes.');
+        showError('Acesso restrito: Você não tem permissão para eliminar vídeos de outros docentes.');
         setDeleteModal(null);
         return;
       }
@@ -356,7 +363,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     e.preventDefault();
     if (!evaluatingStudent) return;
     if (!evalComment.trim()) {
-      alert('Por favor preencha o parecer pedagógico da avaliação.');
+      showError('Por favor preencha o parecer pedagógico da avaliação.');
       return;
     }
 
@@ -482,7 +489,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   return (
     <div className="space-y-6 animate-fade-in">
       
-      {/* Feedback Toast Notification */}
+      {/* Feedback Toast Notifications */}
       {feedbackSuccess && (
         <div className="bg-emerald-800 text-white p-4 rounded-xl shadow-lg border border-emerald-700 flex items-center justify-between animate-fade-in">
           <div className="flex items-center space-x-3">
@@ -492,6 +499,20 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
           <button 
             onClick={() => setFeedbackSuccess(null)}
             className="text-emerald-300 hover:text-white p-1"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+      {feedbackError && (
+        <div className="bg-rose-700 text-white p-4 rounded-xl shadow-lg border border-rose-800 flex items-center justify-between animate-fade-in">
+          <div className="flex items-center space-x-3">
+            <AlertTriangle className="w-5 h-5 text-amber-300 shrink-0" />
+            <span className="text-xs sm:text-sm font-medium">{feedbackError}</span>
+          </div>
+          <button 
+            onClick={() => setFeedbackError(null)}
+            className="text-rose-200 hover:text-white p-1"
           >
             <X className="w-4 h-4" />
           </button>

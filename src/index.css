@@ -4,6 +4,8 @@
   --font-sans: 'Times New Roman', Times, 'Liberation Serif', Cambria, Georgia, serif;
   --font-serif: 'Times New Roman', Times, 'Liberation Serif', Cambria, Georgia, serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --color-emerald-850: #064e3b;
+  --color-stone-150: #ecebe8;
 }
 
 :root {
@@ -77,6 +79,14 @@ a[class*="text-white"] * {
   color: #ffffff !important;
 }
 
+/* Preserve dark text on light/amber badges nested inside dark containers */
+.bg-amber-400,
+.bg-amber-400 *,
+.text-stone-950.bg-amber-400,
+.text-black {
+  color: #000000 !important;
+}
+
 /* Specific colored highlights preserve their color */
 .text-emerald-300, .text-emerald-400 {
   color: #34d399 !important;
@@ -86,6 +96,16 @@ a[class*="text-white"] * {
 }
 .text-rose-500, .text-rose-600 {
   color: #e11d48 !important;
+}
+
+/* Preserve readable light muted text inside dark containers */
+.bg-stone-900 .text-stone-400,
+.bg-slate-900 .text-stone-400,
+.bg-emerald-900 .text-stone-400,
+.bg-emerald-950 .text-stone-400,
+.bg-stone-900 .text-stone-300,
+.bg-slate-900 .text-stone-300 {
+  color: #d6d3d1 !important;
 }
 
 /* Frosted glass styling for white cards (fundo tipo vidro) */

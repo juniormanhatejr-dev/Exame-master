@@ -41,7 +41,12 @@ import {
   Send,
   X,
   Cloud,
-  LogOut
+  LogOut,
+  Lock,
+  LogIn,
+  UserPlus,
+  KeyRound,
+  Ban
 } from 'lucide-react';
 
 import {
@@ -55,12 +60,11 @@ import {
   StudentProfile,
   TeacherProfile,
   AdminProfile,
-  VisitorProfile,
-  UserRole,
   TeacherEvaluation,
   AcademicContactMessage,
   TeacherInvitation,
-  AuditLogEntry
+  AuditLogEntry,
+  SubjectDefinition
 } from './types';
 import { useFirebase } from './contexts/FirebaseContext';
 import {
@@ -85,15 +89,22 @@ import {
   syncBookmarksToCloud,
   getUserBookmarksFromCloud,
 } from './services/firestoreSync';
+import {
+  AUTHORIZED_ADMIN_EMAIL,
+  AppRoute,
+  canAccessRoute,
+  getDefaultRouteForAccount,
+  hasPermission,
+  isStudentSuspended,
+  isTeacherActive,
+} from './services/rbac';
 
 import {
   initialUserTarget,
-  initialStudentProfile,
-  initialTeacherProfile,
-  initialAdminProfile,
   initialVisitorProfile,
   UNIVERSITIES,
   SUBJECTS,
+  INITIAL_SUBJECT_DEFINITIONS,
   EXAMS_LIST,
   STUDY_MANUALS,
   VIDEO_LESSONS,
@@ -103,7 +114,7 @@ import {
   INITIAL_ACADEMIC_MESSAGES
 } from './data/mockData';
 
-import { AuthModal } from './components/AuthModal';
+import { AuthModal, AuthModalMode } from './components/AuthModal';
 import { TeacherDashboard } from './components/TeacherDashboard';
 import { AdminPanel } from './components/AdminPanel';
 import { AITutorModal } from './components/AITutorModal';
@@ -114,38 +125,64 @@ export default function App() {
     firebaseUser,
     authReady,
     cloudAccount,
-    isLoggingIn,
-    signInWithGoogle,
+    pendingVerificationEmail,
+    adminSession,
+    logoutAdminPortal,
+    sendPasswordReset,
     signOutFirebase,
   } = useFirebase();
 
-  // User Account (Student or Teacher) - Persisted in localStorage or synced with Firebase Auth
-  const [currentUser, setCurrentUser] = useState<UserAccount>(() => {
-    try {
-      const saved = localStorage.getItem('em_user_account');
-      if (saved) return JSON.parse(saved);
-      return initialStudentProfile;
-    } catch {
-      return initialStudentProfile;
-    }
-  });
+  // Active authenticated account (defaults strictly to Visitor; never trusting privileged roles from localStorage)
+  const [currentUser, setCurrentUser] = useState<UserAccount>(initialVisitorProfile);
 
   const [cloudInvitations, setCloudInvitations] = useState<TeacherInvitation[] | undefined>(undefined);
   const [cloudAuditLogs, setCloudAuditLogs] = useState<AuditLogEntry[] | undefined>(undefined);
   const isCloudSession = Boolean(firebaseUser && currentUser.id === firebaseUser.uid);
 
-  // Modal for Registration & Switching Roles
+  // Modal for Login, Student Registration, Teacher Invite Activation, and Admin Portal
   const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
-  const [authModalInitialRole, setAuthModalInitialRole] = useState<UserRole>('student');
+  const [authModalMode, setAuthModalMode] = useState<AuthModalMode>('login');
   const [authInviteToken, setAuthInviteToken] = useState<string | undefined>(undefined);
+
+  const openAuthModal = (mode: AuthModalMode = 'login', inviteToken?: string) => {
+    setAuthModalMode(mode);
+    if (inviteToken !== undefined) {
+      setAuthInviteToken(inviteToken);
+    }
+    setAuthModalOpen(true);
+  };
 
   // AI Tutor & Study Plan Modals
   const [aiTutorOpen, setAiTutorOpen] = useState<boolean>(false);
   const [studyPlanOpen, setStudyPlanOpen] = useState<boolean>(false);
 
   // Navigation tabs
-  const [activeNav, setActiveNav] = useState<'dashboard' | 'exams' | 'study_quiz' | 'timed_quiz' | 'materials' | 'manuals' | 'videos' | 'analytics' | 'profile' | 'teacher_panel' | 'admin_panel'>('dashboard');
+  const [activeNav, setActiveNav] = useState<AppRoute>('dashboard');
   const [materialsSubTab, setMaterialsSubTab] = useState<'videos' | 'manuals'>('videos');
+
+  // Dynamic Subjects managed by Admin
+  const [subjectsList, setSubjectsList] = useState<SubjectDefinition[]>(() => {
+    try {
+      const saved = localStorage.getItem('em_subjects_definitions');
+      if (saved) return JSON.parse(saved);
+    } catch {
+      // ignore
+    }
+    return INITIAL_SUBJECT_DEFINITIONS;
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('em_subjects_definitions', JSON.stringify(subjectsList));
+    } catch (e) {
+      console.error(e);
+    }
+  }, [subjectsList]);
+
+  const activeSubjectNames = useMemo(() => {
+    const names = subjectsList.filter(s => s.active).map(s => s.name);
+    return names.length > 0 ? names : SUBJECTS;
+  }, [subjectsList]);
 
   // Dynamic Exams List (allows teachers to add questions/exams dynamically)
   const [examsList, setExamsList] = useState<Exam[]>(() => {
@@ -207,24 +244,17 @@ export default function App() {
     }
   });
 
-  // Save currentUser to localStorage
+  // Sync student target when student profile changes (never persist privileged account state to localStorage)
   useEffect(() => {
-    try {
-      localStorage.setItem('em_user_account', JSON.stringify(currentUser));
-      if (currentUser.role === 'student') {
-        setUserTarget({
-          name: currentUser.name,
-          email: currentUser.email,
-          targetUniversity: currentUser.targetUniversity,
-          targetCourse: currentUser.targetCourse,
-          targetYear: currentUser.targetYear,
-          targetCutoffScore: currentUser.targetCutoffScore
-        });
-      } else if (currentUser.role === 'admin') {
-        setActiveNav('admin_panel');
-      }
-    } catch (e) {
-      console.error(e);
+    if (currentUser.role === 'student') {
+      setUserTarget({
+        name: currentUser.name,
+        email: currentUser.email,
+        targetUniversity: currentUser.targetUniversity,
+        targetCourse: currentUser.targetCourse,
+        targetYear: currentUser.targetYear,
+        targetCutoffScore: currentUser.targetCutoffScore
+      });
     }
   }, [currentUser]);
 
@@ -253,7 +283,7 @@ export default function App() {
     }
   }, [videoLessonsList]);
 
-  // Sync authenticated Firebase user profile into active app state
+  // Sync authenticated Firebase user profile into active app state and route by role
   useEffect(() => {
     if (!authReady) return;
     if (cloudAccount) {
@@ -262,13 +292,16 @@ export default function App() {
         const filtered = prev.filter(a => a.id !== cloudAccount.id && a.email !== cloudAccount.email);
         return [cloudAccount, ...filtered];
       });
-      if (cloudAccount.role === 'admin') {
-        setActiveNav('admin_panel');
-      } else if (cloudAccount.role === 'teacher') {
-        setActiveNav('teacher_panel');
-      }
+      setActiveNav(prev => {
+        if (cloudAccount.role === 'admin' && adminSession) return 'admin_panel';
+        if (cloudAccount.role === 'teacher' && isTeacherActive(cloudAccount)) return 'teacher_panel';
+        if (prev === 'admin_panel' || prev === 'teacher_panel') return 'dashboard';
+        return prev;
+      });
+    } else if (!firebaseUser && !adminSession) {
+      setCurrentUser(prev => (prev.role === 'visitor' ? prev : initialVisitorProfile));
     }
-  }, [authReady, cloudAccount]);
+  }, [authReady, cloudAccount, firebaseUser, adminSession]);
 
   // Educational Content Firestore Real-Time Listeners (Exams, Manuals, VideoLessons)
   useEffect(() => {
@@ -392,6 +425,7 @@ export default function App() {
         const token = params.get('invite_token') || params.get('token');
         if (token && token.trim()) {
           setAuthInviteToken(token.trim());
+          setAuthModalMode('accept_invite');
           setAuthModalOpen(true);
         }
       }
@@ -609,19 +643,26 @@ export default function App() {
       localStorage.setItem('em_all_registered_accounts', JSON.stringify(
         allAccounts.map(acc => acc.id === updatedUser.id ? updatedUser : acc)
       ));
-      localStorage.setItem('em_user_account', JSON.stringify(updatedUser));
     } catch (e) {
       console.error(e);
     }
   };
 
-  // Filtered collections allowed for the active student (strictly limited to enrolled subjects)
+  // Published exams only for students and visitors (drafts remain visible only to teachers & admins)
+  const publicPublishedExams = useMemo(() => {
+    return examsList.filter(exam => exam.isPublished !== false);
+  }, [examsList]);
+
+  // Filtered collections allowed for the active user
   const studentAllowedExams = useMemo(() => {
     if (currentUser.role === 'student') {
-      return examsList.filter(exam => myEnrolledSubjects.includes(exam.subject));
+      return publicPublishedExams.filter(exam => myEnrolledSubjects.includes(exam.subject));
+    }
+    if (currentUser.role === 'visitor') {
+      return publicPublishedExams;
     }
     return examsList;
-  }, [examsList, currentUser.role, myEnrolledSubjects]);
+  }, [examsList, publicPublishedExams, currentUser.role, myEnrolledSubjects]);
 
   const studentAllowedManuals = useMemo(() => {
     if (currentUser.role === 'student') {
@@ -641,13 +682,13 @@ export default function App() {
     if (currentUser.role === 'student') {
       return myEnrolledSubjects;
     }
-    return SUBJECTS;
-  }, [currentUser.role, myEnrolledSubjects]);
+    return activeSubjectNames;
+  }, [currentUser.role, myEnrolledSubjects, activeSubjectNames]);
 
   // Selected Exam for active study or simulation
   const [selectedExamId, setSelectedExamId] = useState<string>('uem-mat-2024');
   const currentExam = useMemo(() => {
-    const list = currentUser.role === 'student' ? studentAllowedExams : examsList;
+    const list = currentUser.role === 'student' || currentUser.role === 'visitor' ? studentAllowedExams : examsList;
     return list.find(e => e.id === selectedExamId) || list[0] || examsList[0];
   }, [currentUser.role, selectedExamId, studentAllowedExams, examsList]);
 
@@ -698,8 +739,25 @@ export default function App() {
     }, 4500);
   };
 
-  // Handlers for Teacher content management (Exams, Manuals, Videos, Questions)
+  const handleLogout = async () => {
+    await logoutAdminPortal();
+    await signOutFirebase();
+    setCurrentUser(initialVisitorProfile);
+    setActiveNav('dashboard');
+    try {
+      localStorage.removeItem('em_user_account');
+    } catch {
+      // ignore
+    }
+    showAppToast('Sessão terminada com segurança.', 'success');
+  };
+
+  // Handlers for Teacher & Admin content management (Exams, Manuals, Videos, Questions)
   const handleAddExam = (exam: Exam) => {
+    if (currentUser.role !== 'admin' && !hasPermission(currentUser, 'publish_exams', Boolean(adminSession))) {
+      showAppToast('Sem permissão para publicar novos exames.', 'error');
+      return;
+    }
     setExamsList(prev => [exam, ...prev]);
     setSelectedExamId(exam.id);
     if (isCloudSession && firebaseUser) {
@@ -707,7 +765,22 @@ export default function App() {
     }
   };
 
+  const handleUpdateExam = (updatedExam: Exam) => {
+    if (currentUser.role !== 'admin' && !hasPermission(currentUser, 'publish_exams', Boolean(adminSession))) {
+      showAppToast('Sem permissão para atualizar exames.', 'error');
+      return;
+    }
+    setExamsList(prev => prev.map(ex => (ex.id === updatedExam.id ? updatedExam : ex)));
+    if (isCloudSession && firebaseUser) {
+      void saveExamToCloud(updatedExam, firebaseUser.uid);
+    }
+  };
+
   const handleDeleteExam = (examId: string) => {
+    if (currentUser.role !== 'admin' && !hasPermission(currentUser, 'publish_exams', Boolean(adminSession))) {
+      showAppToast('Sem permissão para eliminar exames.', 'error');
+      return;
+    }
     const target = examsList.find(ex => ex.id === examId);
     if (target && target.authorId && currentUser.role === 'teacher' && target.authorId !== currentUser.id) {
       showAppToast('Acesso restrito: Você só pode eliminar exames criados pelo seu próprio perfil docente.', 'error');
@@ -726,6 +799,10 @@ export default function App() {
   };
 
   const handleAddQuestionToExam = (examId: string, question: Question) => {
+    if (currentUser.role !== 'admin' && !hasPermission(currentUser, 'manage_questions', Boolean(adminSession))) {
+      showAppToast('Sem permissão para adicionar questões.', 'error');
+      return;
+    }
     setExamsList(prev => prev.map(ex => {
       if (ex.id === examId) {
         const updatedExam: Exam = {
@@ -743,6 +820,10 @@ export default function App() {
   };
 
   const handleAddStudyManual = (manual: StudyManual) => {
+    if (currentUser.role !== 'admin' && !hasPermission(currentUser, 'publish_manuals', Boolean(adminSession))) {
+      showAppToast('Sem permissão para publicar manuais.', 'error');
+      return;
+    }
     setStudyManualsList(prev => [manual, ...prev]);
     setSelectedManualId(manual.id);
     setManualChapterIdx(0);
@@ -752,6 +833,10 @@ export default function App() {
   };
 
   const handleDeleteStudyManual = (manualId: string) => {
+    if (currentUser.role !== 'admin' && !hasPermission(currentUser, 'publish_manuals', Boolean(adminSession))) {
+      showAppToast('Sem permissão para eliminar manuais.', 'error');
+      return;
+    }
     const target = studyManualsList.find(m => m.id === manualId);
     if (target && target.authorId && currentUser.role === 'teacher' && target.authorId !== currentUser.id) {
       showAppToast('Acesso restrito: Você só pode eliminar manuais criados pelo seu próprio perfil docente.', 'error');
@@ -771,6 +856,10 @@ export default function App() {
   };
 
   const handleAddVideoLesson = (video: VideoLesson) => {
+    if (currentUser.role !== 'admin' && !hasPermission(currentUser, 'publish_videos', Boolean(adminSession))) {
+      showAppToast('Sem permissão para publicar vídeo aulas.', 'error');
+      return;
+    }
     setVideoLessonsList(prev => [video, ...prev]);
     setSelectedVideoId(video.id);
     if (isCloudSession && firebaseUser) {
@@ -779,6 +868,10 @@ export default function App() {
   };
 
   const handleDeleteVideoLesson = (videoId: string) => {
+    if (currentUser.role !== 'admin' && !hasPermission(currentUser, 'publish_videos', Boolean(adminSession))) {
+      showAppToast('Sem permissão para eliminar vídeo aulas.', 'error');
+      return;
+    }
     const target = videoLessonsList.find(v => v.id === videoId);
     if (target && target.authorId && currentUser.role === 'teacher' && target.authorId !== currentUser.id) {
       showAppToast('Acesso restrito: Você só pode eliminar vídeo aulas criadas pelo seu próprio perfil docente.', 'error');
@@ -866,9 +959,19 @@ export default function App() {
     }
   };
 
-  // Launch Study Mode
+  // Launch Study Mode (protected: requires active authenticated account)
   const startStudyExam = (exam: Exam) => {
+    if (currentUser.role === 'visitor') {
+      showAppToast('Entre ou crie a sua conta de aluno para realizar treinos com gabarito.', 'error');
+      openAuthModal('login');
+      return;
+    }
+    if (isStudentSuspended(currentUser)) {
+      showAppToast('A sua conta encontra-se suspensa. Contacte a administração.', 'error');
+      return;
+    }
     if (currentUser.role === 'student' && !myEnrolledSubjects.includes(exam.subject)) {
+      showAppToast('Esta prova pertence a uma disciplina fora da sua inscrição atual.', 'error');
       return;
     }
     setSelectedExamId(exam.id);
@@ -878,9 +981,19 @@ export default function App() {
     setActiveNav('study_quiz');
   };
 
-  // Launch Timed Exam
+  // Launch Timed Exam (protected: requires active authenticated account)
   const startTimedExam = (exam: Exam) => {
+    if (currentUser.role === 'visitor') {
+      showAppToast('Entre ou crie a sua conta de aluno para iniciar simulados cronometrados.', 'error');
+      openAuthModal('login');
+      return;
+    }
+    if (isStudentSuspended(currentUser)) {
+      showAppToast('A sua conta encontra-se suspensa. Contacte a administração.', 'error');
+      return;
+    }
     if (currentUser.role === 'student' && !myEnrolledSubjects.includes(exam.subject)) {
+      showAppToast('Esta prova pertence a uma disciplina fora da sua inscrição atual.', 'error');
       return;
     }
     setSelectedExamId(exam.id);
@@ -961,9 +1074,12 @@ export default function App() {
     ? (studentAttempts.reduce((acc, curr) => acc + curr.percentage, 0) / totalCompletedAttempts).toFixed(0)
     : '0';
 
-  // Filtered exams catalogue (strictly limited to enrolled subjects for students)
+  // Filtered exams catalogue (students & visitors only see published exams; students filtered to enrolled subjects)
   const filteredExams = useMemo(() => {
-    const baseList = currentUser.role === 'student' ? studentAllowedExams : examsList;
+    const baseList =
+      currentUser.role === 'student' || currentUser.role === 'visitor'
+        ? studentAllowedExams
+        : examsList;
     return baseList.filter(exam => {
       const matchUni = selectedUniversityFilter === 'TODAS' || exam.universityCode === selectedUniversityFilter;
       const matchSub = selectedSubjectFilter === 'TODAS' || exam.subject.toLowerCase() === selectedSubjectFilter.toLowerCase();
@@ -1010,13 +1126,15 @@ export default function App() {
             {/* Desktop Navigation Links */}
             <nav className="hidden md:flex items-center space-x-1 lg:space-x-2 text-xs font-medium">
               {[
-                ...(currentUser.role === 'admin'
+                ...(currentUser.role === 'admin' && adminSession
                   ? [{ id: 'admin_panel', label: 'Painel Geral de Gestão', icon: ShieldCheck }]
-                  : [{ id: 'dashboard', label: 'Painel Geral', icon: Compass }]),
+                  : [{ id: 'dashboard', label: 'Início', icon: Compass }]),
                 { id: 'exams', label: 'Provas Oficiais', icon: BookOpen },
                 { id: 'materials', label: 'Aulas & Manuais', icon: Film },
-                { id: 'analytics', label: 'Desempenho', icon: BarChart3 },
-                ...(currentUser.role === 'teacher'
+                ...(currentUser.role === 'student' || (currentUser.role === 'teacher' && isTeacherActive(currentUser))
+                  ? [{ id: 'analytics', label: 'Desempenho', icon: BarChart3 }]
+                  : []),
+                ...(currentUser.role === 'teacher' && isTeacherActive(currentUser)
                   ? [{ id: 'teacher_panel', label: 'Painel Docente', icon: Award }]
                   : [])
               ].map(item => {
@@ -1025,8 +1143,8 @@ export default function App() {
                 return (
                   <button
                     key={item.id}
-                    onClick={() => setActiveNav(item.id as any)}
-                    className={`flex items-center space-x-1.5 px-3 py-2 rounded-md transition-colors ${
+                    onClick={() => setActiveNav(item.id as AppRoute)}
+                    className={`flex items-center space-x-1.5 px-3 py-2 rounded-md transition-colors cursor-pointer ${
                       isActive
                         ? 'bg-emerald-900 text-white font-semibold shadow-xs'
                         : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100'
@@ -1039,9 +1157,9 @@ export default function App() {
               })}
             </nav>
 
-            {/* User Target, Role Switch & Registration Controls */}
-            <div className="flex items-center space-x-2 sm:space-x-3">
-              
+            {/* Auth Actions & User Identity Controls */}
+            <div className="flex items-center space-x-2 sm:space-x-2.5">
+
               {/* Pastor IA / Tutor Trigger Button */}
               <button
                 onClick={() => setAiTutorOpen(true)}
@@ -1053,8 +1171,8 @@ export default function App() {
                 <span className="bg-amber-400 text-stone-950 text-[9px] font-black px-1.5 py-0.5 rounded-sm uppercase">Tutor</span>
               </button>
 
-              {/* Plano de Estudos Shortcut for Students */}
-              {currentUser.role === 'student' && (
+              {/* Plano de Estudos Shortcut for Active Students */}
+              {currentUser.role === 'student' && !isStudentSuspended(currentUser) && (
                 <button
                   onClick={() => setStudyPlanOpen(true)}
                   className="hidden xl:flex items-center space-x-1 px-2.5 py-1.5 rounded-lg border border-emerald-800 text-emerald-900 hover:bg-emerald-50 text-[11px] font-semibold transition cursor-pointer"
@@ -1065,123 +1183,97 @@ export default function App() {
                 </button>
               )}
 
-              {/* Firebase Cloud Status / Google Sign-In Button */}
-              {firebaseUser ? (
-                <button
-                  onClick={() => setActiveNav('profile')}
-                  className="hidden sm:flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-300 text-emerald-900 text-[11px] font-bold transition cursor-pointer"
-                  title={`Conectado ao Firebase como ${firebaseUser.email}`}
-                >
-                  <Cloud className="w-3.5 h-3.5 text-emerald-700" />
-                  <span>Nuvem Ativa</span>
-                </button>
+              {currentUser.role === 'visitor' ? (
+                <>
+                  <button
+                    onClick={() => openAuthModal('login')}
+                    className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg border border-stone-300 hover:border-emerald-700 bg-white hover:bg-stone-50 text-[11px] font-bold text-stone-800 transition cursor-pointer"
+                  >
+                    <LogIn className="w-3.5 h-3.5 text-emerald-800" />
+                    <span>Entrar</span>
+                  </button>
+
+                  <button
+                    onClick={() => openAuthModal('register')}
+                    className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-emerald-800 hover:bg-emerald-900 text-white text-[11px] font-bold transition shadow-xs cursor-pointer"
+                  >
+                    <UserPlus className="w-3.5 h-3.5 text-amber-300" />
+                    <span>Cadastro</span>
+                  </button>
+
+                  <button
+                    onClick={() => openAuthModal('admin')}
+                    className="hidden sm:flex items-center space-x-1 px-2 py-1.5 rounded-lg border border-stone-200 hover:border-rose-300 bg-stone-50 hover:bg-rose-50 text-[10px] font-semibold text-stone-600 hover:text-rose-800 transition cursor-pointer"
+                    title="Acesso Administrativo Exclusivo"
+                  >
+                    <Lock className="w-3 h-3" />
+                    <span>Admin</span>
+                  </button>
+                </>
               ) : (
-                <button
-                  onClick={async () => {
-                    const acc = await signInWithGoogle();
-                    if (acc) {
-                      showAppToast(`Bem-vindo, ${acc.name}! Sessão sincronizada com o Firebase.`, 'success');
-                    }
-                  }}
-                  disabled={isLoggingIn}
-                  className="flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white text-[11px] font-bold transition shadow-xs cursor-pointer"
-                  title="Entrar com Google e sincronizar com Firebase"
-                >
-                  <Cloud className="w-3.5 h-3.5 text-amber-300" />
-                  <span className="hidden sm:inline">{isLoggingIn ? 'A entrar...' : 'Entrar Google'}</span>
-                </button>
-              )}
-
-              {/* Cadastrar / Alternar Perfil Button */}
-              <button
-                onClick={() => {
-                  setAuthModalInitialRole(currentUser.role === 'teacher' ? 'student' : 'teacher');
-                  setAuthModalOpen(true);
-                }}
-                className="flex items-center space-x-1 sm:space-x-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg border border-stone-300 hover:border-emerald-700 bg-white hover:bg-stone-50 text-[11px] font-semibold text-stone-700 transition cursor-pointer"
-                title="Alternar entre Aluno, Professor, Administrador e Visitante"
-              >
-                {currentUser.role === 'student' ? (
-                  <>
-                    <GraduationCap className="w-3.5 h-3.5 text-emerald-800" />
-                    <span className="hidden sm:inline">Alternar Perfil</span>
-                  </>
-                ) : currentUser.role === 'teacher' ? (
-                  <>
-                    <Award className="w-3.5 h-3.5 text-amber-700" />
-                    <span className="hidden sm:inline">Alternar Perfil</span>
-                  </>
-                ) : currentUser.role === 'admin' ? (
-                  <>
-                    <ShieldCheck className="w-3.5 h-3.5 text-rose-600" />
-                    <span className="hidden sm:inline">Alternar Perfil</span>
-                  </>
-                ) : (
-                  <>
-                    <Compass className="w-3.5 h-3.5 text-sky-600" />
-                    <span className="hidden sm:inline">Cadastrar Conta</span>
-                  </>
-                )}
-              </button>
-
-              {/* User Profile Pill */}
-              <div 
-                onClick={() => {
-                  if (currentUser.role === 'admin') {
-                    setActiveNav('admin_panel');
-                  } else if (currentUser.role === 'teacher') {
-                    setActiveNav('teacher_panel');
-                  } else {
-                    setActiveNav('profile');
-                  }
-                }}
-                className="cursor-pointer flex items-center space-x-2 py-1 px-2.5 rounded-lg border border-stone-200 hover:border-emerald-700 bg-stone-50/50 hover:bg-stone-50 transition"
-              >
-                <div className={`w-8 h-8 rounded-full font-semibold flex items-center justify-center text-xs border ${
-                  currentUser.role === 'admin'
-                    ? 'bg-rose-100 text-rose-950 border-rose-300'
-                    : currentUser.role === 'teacher'
-                    ? 'bg-amber-100 text-amber-950 border-amber-300'
-                    : currentUser.role === 'visitor'
-                    ? 'bg-sky-100 text-sky-950 border-sky-300'
-                    : 'bg-emerald-100 text-emerald-900 border-emerald-300'
-                }`}>
-                  {currentUser.name.charAt(0)}
-                </div>
-                <div className="text-left hidden lg:block">
-                  <div className="flex items-center space-x-1">
-                    <span className="text-xs font-bold text-stone-800 leading-tight truncate max-w-[120px]">
-                      {currentUser.name}
-                    </span>
-                    <span className={`text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded-sm ${
+                <>
+                  {/* User Profile Pill */}
+                  <div
+                    onClick={() => {
+                      if (currentUser.role === 'admin' && adminSession) {
+                        setActiveNav('admin_panel');
+                      } else if (currentUser.role === 'teacher') {
+                        setActiveNav('teacher_panel');
+                      } else {
+                        setActiveNav('profile');
+                      }
+                    }}
+                    className="cursor-pointer flex items-center space-x-2 py-1 px-2.5 rounded-lg border border-stone-200 hover:border-emerald-700 bg-stone-50/50 hover:bg-stone-50 transition"
+                  >
+                    <div className={`w-8 h-8 rounded-full font-semibold flex items-center justify-center text-xs border ${
                       currentUser.role === 'admin'
-                        ? 'bg-rose-100 text-rose-900'
+                        ? 'bg-rose-100 text-rose-950 border-rose-300'
                         : currentUser.role === 'teacher'
-                        ? 'bg-amber-100 text-amber-900'
-                        : currentUser.role === 'visitor'
-                        ? 'bg-sky-100 text-sky-900'
-                        : 'bg-emerald-100 text-emerald-900'
+                        ? 'bg-amber-100 text-amber-950 border-amber-300'
+                        : 'bg-emerald-100 text-emerald-900 border-emerald-300'
                     }`}>
-                      {currentUser.role === 'admin'
-                        ? 'Admin'
-                        : currentUser.role === 'teacher'
-                        ? 'Prof'
-                        : currentUser.role === 'visitor'
-                        ? 'Visitante'
-                        : 'Aluno'}
-                    </span>
+                      {currentUser.name.charAt(0)}
+                    </div>
+                    <div className="text-left hidden lg:block">
+                      <div className="flex items-center space-x-1">
+                        <span className="text-xs font-bold text-stone-800 leading-tight truncate max-w-[120px]">
+                          {currentUser.name}
+                        </span>
+                        <span className={`text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded-sm ${
+                          currentUser.role === 'admin'
+                            ? 'bg-rose-100 text-rose-900'
+                            : currentUser.role === 'teacher'
+                            ? 'bg-amber-100 text-amber-900'
+                            : 'bg-emerald-100 text-emerald-900'
+                        }`}>
+                          {currentUser.role === 'admin'
+                            ? 'Admin'
+                            : currentUser.role === 'teacher'
+                            ? 'Prof'
+                            : 'Aluno'}
+                        </span>
+                      </div>
+                      <div className="text-[10px] text-stone-500 truncate max-w-[140px]">
+                        {currentUser.role === 'admin'
+                          ? (currentUser as AdminProfile).title
+                          : currentUser.role === 'teacher'
+                          ? (currentUser as TeacherProfile).institution
+                          : (currentUser as StudentProfile).targetCourse}
+                      </div>
+                    </div>
                   </div>
-                  <div className="text-[10px] text-stone-500 truncate max-w-[140px]">
-                    {currentUser.role === 'admin'
-                      ? (currentUser as AdminProfile).title
-                      : currentUser.role === 'teacher'
-                      ? (currentUser as TeacherProfile).institution
-                      : currentUser.role === 'visitor'
-                      ? 'Exploração Livre'
-                      : (currentUser as StudentProfile).targetCourse}
-                  </div>
-                </div>
-              </div>
+
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="flex items-center space-x-1 px-2.5 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-800 text-[11px] font-bold transition cursor-pointer"
+                    title="Terminar Sessão"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Sair</span>
+                  </button>
+                </>
+              )}
             </div>
 
           </div>
@@ -1194,6 +1286,35 @@ export default function App() {
       {/* ============================================================ */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 pt-4 pb-28 md:py-6 overflow-x-hidden">
 
+        {/* Pending Email Verification Notice */}
+        {pendingVerificationEmail && currentUser.role === 'visitor' && (
+          <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 text-amber-950 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-sm mb-5 animate-fade-in">
+            <div className="text-xs space-y-0.5">
+              <div className="font-bold">Confirmação de E-mail Pendente ({pendingVerificationEmail})</div>
+              <p className="text-amber-900">Abra o link enviado para o seu e-mail e depois conclua a verificação para activar o seu painel de aluno.</p>
+            </div>
+            <button
+              onClick={() => openAuthModal('register')}
+              className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold transition shrink-0 cursor-pointer"
+            >
+              Verificar E-mail Agora
+            </button>
+          </div>
+        )}
+
+        {/* Suspended Student Banner */}
+        {isStudentSuspended(currentUser) && (
+          <div className="bg-rose-50 border border-rose-300 rounded-2xl p-4 text-rose-950 flex items-start space-x-3 shadow-sm mb-6 animate-fade-in">
+            <Ban className="w-5 h-5 text-rose-700 shrink-0 mt-0.5" />
+            <div className="text-xs space-y-1">
+              <div className="font-bold text-sm">Conta de Estudante Temporariamente Suspensa</div>
+              <p>
+                {(currentUser as StudentProfile).suspensionReason || 'A sua conta encontra-se suspensa pela administração. Os simulados e o painel de desempenho estão temporariamente bloqueados.'}
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* ------------------------------------------------------------ */}
         {/* BANNER DE BOAS-VINDAS: MODO VISITANTE */}
         {/* ------------------------------------------------------------ */}
@@ -1205,26 +1326,32 @@ export default function App() {
               </div>
               <div className="space-y-1">
                 <div className="font-bold text-sm text-sky-100 flex items-center space-x-2">
-                  <span>Modo Visitante (Acesso Demonstrativo)</span>
+                  <span>Exame Master · Portal Público</span>
                   <span className="text-[10px] bg-sky-800/90 text-sky-200 px-2 py-0.5 rounded-full font-mono uppercase tracking-wider">
-                    Exploração Livre
+                    Visitante
                   </span>
                 </div>
                 <p className="text-xs text-sky-200/90 leading-relaxed max-w-3xl">
-                  Você está a consultar as instituições (UEM, UP, UniLúrio, UniZambeze, UniPúnguè, UniRovuma, UJC) livremente. Para realizar simulados cronometrados com nota de corte, guardar o seu histórico e esclarecer dúvidas com professores elaboradores, complete o seu cadastro de estudante.
+                  Consulte livremente as provas oficiais e materiais de estudo das universidades moçambicanas. Para realizar simulados cronometrados, guardar histórico de exames e receber avaliações docentes, crie a sua conta exclusiva de aluno ou entre na sua conta.
                 </p>
               </div>
             </div>
-            <button
-              onClick={() => {
-                setAuthModalInitialRole('student');
-                setAuthModalOpen(true);
-              }}
-              className="w-full sm:w-auto px-5 py-2.5 bg-amber-400 hover:bg-amber-300 text-stone-950 font-bold text-xs rounded-xl transition shadow-md shrink-0 flex items-center justify-center space-x-1.5 cursor-pointer"
-            >
-              <span>Concluir Cadastro (Aluno)</span>
-              <ChevronRight className="w-4 h-4 text-stone-950" />
-            </button>
+            <div className="flex flex-col sm:flex-row items-center gap-2 w-full sm:w-auto shrink-0">
+              <button
+                onClick={() => openAuthModal('login')}
+                className="w-full sm:w-auto px-4 py-2.5 bg-white/10 hover:bg-white/20 text-white border border-white/30 font-bold text-xs rounded-xl transition flex items-center justify-center space-x-1.5 cursor-pointer"
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                <span>Entrar</span>
+              </button>
+              <button
+                onClick={() => openAuthModal('register')}
+                className="w-full sm:w-auto px-5 py-2.5 bg-amber-400 hover:bg-amber-300 text-stone-950 font-bold text-xs rounded-xl transition shadow-md flex items-center justify-center space-x-1.5 cursor-pointer"
+              >
+                <span>Criar Conta (Aluno)</span>
+                <ChevronRight className="w-4 h-4 text-stone-950" />
+              </button>
+            </div>
           </div>
         )}
 
@@ -1696,7 +1823,31 @@ export default function App() {
         {/* ------------------------------------------------------------ */}
         {/* VIEW C: MODO ESTUDO / RESOLUÇÃO INTERACTIVA COM FEEDBACK */}
         {/* ------------------------------------------------------------ */}
-        {activeNav === 'study_quiz' && (
+        {activeNav === 'study_quiz' && !canAccessRoute(currentUser, 'study_quiz', Boolean(adminSession)).allowed && (
+          <div className="bg-white rounded-2xl p-8 border border-stone-200 shadow-md max-w-lg mx-auto text-center space-y-5 my-8">
+            <div className="w-14 h-14 rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center mx-auto border border-amber-200">
+              <Lock className="w-7 h-7" />
+            </div>
+            <div className="space-y-2">
+              <h2 className="text-xl font-serif font-bold text-stone-900">Autenticação Necessária</h2>
+              <p className="text-xs text-stone-600 leading-relaxed">
+                {canAccessRoute(currentUser, 'study_quiz', Boolean(adminSession)).reason}
+              </p>
+            </div>
+            <div className="flex flex-wrap justify-center gap-2.5">
+              <button onClick={() => openAuthModal('login')} className="px-4 py-2 bg-emerald-800 hover:bg-emerald-900 text-white rounded-xl text-xs font-bold cursor-pointer">
+                Entrar
+              </button>
+              <button onClick={() => openAuthModal('register')} className="px-4 py-2 bg-amber-400 hover:bg-amber-300 text-stone-950 rounded-xl text-xs font-bold cursor-pointer">
+                Criar Conta de Aluno
+              </button>
+              <button onClick={() => setActiveNav('exams')} className="px-4 py-2 border border-stone-300 text-stone-700 rounded-xl text-xs font-semibold cursor-pointer">
+                Voltar às Provas
+              </button>
+            </div>
+          </div>
+        )}
+        {activeNav === 'study_quiz' && canAccessRoute(currentUser, 'study_quiz', Boolean(adminSession)).allowed && (
           <div className="max-w-4xl mx-auto space-y-6 animate-fade-in">
             
             {/* Top Toolbar */}
@@ -1952,7 +2103,31 @@ export default function App() {
         {/* ------------------------------------------------------------ */}
         {/* VIEW D: SIMULADO OFICIAL CRONOMETRADO COM GRELHA DE RESPOSTAS */}
         {/* ------------------------------------------------------------ */}
-        {activeNav === 'timed_quiz' && (
+        {activeNav === 'timed_quiz' && !canAccessRoute(currentUser, 'timed_quiz', Boolean(adminSession)).allowed && (
+          <div className="bg-white rounded-2xl p-8 border border-stone-200 shadow-md max-w-lg mx-auto text-center space-y-5 my-8">
+            <div className="w-14 h-14 rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center mx-auto border border-amber-200">
+              <Lock className="w-7 h-7" />
+            </div>
+            <div className="space-y-2">
+              <h2 className="text-xl font-serif font-bold text-stone-900">Simulado Restrito a Utilizadores Autenticados</h2>
+              <p className="text-xs text-stone-600 leading-relaxed">
+                {canAccessRoute(currentUser, 'timed_quiz', Boolean(adminSession)).reason}
+              </p>
+            </div>
+            <div className="flex flex-wrap justify-center gap-2.5">
+              <button onClick={() => openAuthModal('login')} className="px-4 py-2 bg-emerald-800 hover:bg-emerald-900 text-white rounded-xl text-xs font-bold cursor-pointer">
+                Entrar
+              </button>
+              <button onClick={() => openAuthModal('register')} className="px-4 py-2 bg-amber-400 hover:bg-amber-300 text-stone-950 rounded-xl text-xs font-bold cursor-pointer">
+                Criar Conta de Aluno
+              </button>
+              <button onClick={() => setActiveNav('exams')} className="px-4 py-2 border border-stone-300 text-stone-700 rounded-xl text-xs font-semibold cursor-pointer">
+                Voltar às Provas
+              </button>
+            </div>
+          </div>
+        )}
+        {activeNav === 'timed_quiz' && canAccessRoute(currentUser, 'timed_quiz', Boolean(adminSession)).allowed && (
           <div className="max-w-6xl mx-auto space-y-6 animate-fade-in">
             
             {/* If Exam is already completed, show Result Summary */}
@@ -2715,7 +2890,28 @@ export default function App() {
         {/* ------------------------------------------------------------ */}
         {/* VIEW G: ANALYTICS & HISTÓRICO DE DESEMPENHO */}
         {/* ------------------------------------------------------------ */}
-        {activeNav === 'analytics' && (
+        {activeNav === 'analytics' && !canAccessRoute(currentUser, 'analytics', Boolean(adminSession)).allowed && (
+          <div className="bg-white rounded-2xl p-8 border border-stone-200 shadow-md max-w-lg mx-auto text-center space-y-5 my-8">
+            <div className="w-14 h-14 rounded-2xl bg-emerald-100 text-emerald-800 flex items-center justify-center mx-auto border border-emerald-200">
+              <BarChart3 className="w-7 h-7" />
+            </div>
+            <div className="space-y-2">
+              <h2 className="text-xl font-serif font-bold text-stone-900">Desempenho Individual Privado</h2>
+              <p className="text-xs text-stone-600 leading-relaxed">
+                {canAccessRoute(currentUser, 'analytics', Boolean(adminSession)).reason}
+              </p>
+            </div>
+            <div className="flex flex-wrap justify-center gap-2.5">
+              <button onClick={() => openAuthModal('login')} className="px-4 py-2 bg-emerald-800 hover:bg-emerald-900 text-white rounded-xl text-xs font-bold cursor-pointer">
+                Entrar
+              </button>
+              <button onClick={() => openAuthModal('register')} className="px-4 py-2 bg-amber-400 hover:bg-amber-300 text-stone-950 rounded-xl text-xs font-bold cursor-pointer">
+                Criar Conta de Aluno
+              </button>
+            </div>
+          </div>
+        )}
+        {activeNav === 'analytics' && canAccessRoute(currentUser, 'analytics', Boolean(adminSession)).allowed && (
           <div className="max-w-5xl mx-auto space-y-6 animate-fade-in">
             
             <div>
@@ -2845,18 +3041,68 @@ export default function App() {
               )}
             </div>
 
+            {/* Anonymized Cohort Benchmark Card (Zero PII / Zero individual grades of other students) */}
+            {currentUser.role === 'student' && (
+              <div className="bg-white rounded-xl border border-stone-200 p-5 shadow-2xs space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-serif font-bold text-base text-stone-900">
+                      Ranking Anonimizado de Preparação
+                    </h3>
+                    <p className="text-xs text-stone-500">
+                      Comparação estatística anónima da sua média ({averageScore}/20) face às faixas de preparação nacional — sem expor dados de outros estudantes.
+                    </p>
+                  </div>
+                  <span className="px-3 py-1 bg-emerald-100 text-emerald-900 rounded-full text-xs font-bold self-start sm:self-center">
+                    {Number(averageScore) >= 16
+                      ? 'Faixa Top 10% Nacional'
+                      : Number(averageScore) >= 13.5
+                      ? 'Faixa Top 30% · Competitivo'
+                      : Number(averageScore) >= 10
+                      ? 'Faixa Intermédia · Em Evolução'
+                      : 'Faixa Inicial de Preparação'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 text-xs pt-1">
+                  {[
+                    { label: 'Top 10% Excelência', range: '16.0 – 20.0 val.', active: Number(averageScore) >= 16 },
+                    { label: 'Competitivo (Admissão)', range: '13.5 – 15.9 val.', active: Number(averageScore) >= 13.5 && Number(averageScore) < 16 },
+                    { label: 'Em Consolidação', range: '10.0 – 13.4 val.', active: Number(averageScore) >= 10 && Number(averageScore) < 13.5 },
+                    { label: 'Reforço de Base', range: '0.0 – 9.9 val.', active: Number(averageScore) < 10 },
+                  ].map(band => (
+                    <div
+                      key={band.label}
+                      className={`p-3 rounded-lg border ${
+                        band.active
+                          ? 'bg-emerald-50 border-emerald-500 text-emerald-950 font-semibold'
+                          : 'bg-stone-50 border-stone-200 text-stone-500'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span>{band.label}</span>
+                        {band.active && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />}
+                      </div>
+                      <div className="text-[11px] font-mono mt-0.5">{band.range}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
           </div>
         )}
 
         {/* ------------------------------------------------------------ */}
         {/* VIEW I: PAINEL DOCENTE / PROFESSOR */}
         {/* ------------------------------------------------------------ */}
-        {activeNav === 'teacher_panel' && currentUser.role === 'teacher' && (
+        {activeNav === 'teacher_panel' && canAccessRoute(currentUser, 'teacher_panel', Boolean(adminSession)).allowed && (
           <TeacherDashboard
             teacher={currentUser as TeacherProfile}
             examsList={examsList}
             studyManualsList={studyManualsList}
             videoLessonsList={videoLessonsList}
+            subjectsList={activeSubjectNames}
             registeredStudents={allRegisteredStudents}
             evaluations={evaluations}
             onAddEvaluation={handleAddEvaluation}
@@ -2865,23 +3111,22 @@ export default function App() {
             onSendMessage={handleSendMessage}
             allAttempts={attempts}
             onAddExam={handleAddExam}
+            onUpdateExam={handleUpdateExam}
             onDeleteExam={handleDeleteExam}
             onAddStudyManual={handleAddStudyManual}
             onDeleteStudyManual={handleDeleteStudyManual}
             onAddVideoLesson={handleAddVideoLesson}
             onDeleteVideoLesson={handleDeleteVideoLesson}
             onAddQuestionToExam={handleAddQuestionToExam}
-            onOpenSwitchRole={() => {
-              setAuthModalInitialRole('student');
-              setAuthModalOpen(true);
-            }}
+            onOpenSwitchRole={() => openAuthModal('login')}
+            onLogout={handleLogout}
           />
         )}
 
         {/* ------------------------------------------------------------ */}
         {/* VIEW I.2: ACESSO NÃO AUTORIZADO AO PAINEL DOCENTE */}
         {/* ------------------------------------------------------------ */}
-        {activeNav === 'teacher_panel' && currentUser.role !== 'teacher' && (
+        {activeNav === 'teacher_panel' && !canAccessRoute(currentUser, 'teacher_panel', Boolean(adminSession)).allowed && (
           <div className="bg-white rounded-2xl p-8 sm:p-10 border border-stone-200 shadow-md max-w-xl mx-auto space-y-6 text-center animate-fade-in font-sans my-8">
             <div className="w-16 h-16 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center mx-auto border border-rose-200">
               <ShieldCheck className="w-8 h-8" />
@@ -2895,18 +3140,13 @@ export default function App() {
                 Área Restrita ao Corpo Docente
               </h2>
               <p className="text-xs sm:text-sm text-stone-600 leading-relaxed max-w-md mx-auto">
-                O registo público desta aplicação destina-se <strong>exclusivamente aos estudantes</strong>. 
-                Nenhum utilizador pode seleccionar, solicitar automaticamente ou atribuir a si próprio o perfil de professor.
-                O acesso docente requer convite administrativo com token seguro de utilização única.
+                {canAccessRoute(currentUser, 'teacher_panel', Boolean(adminSession)).reason || 'O registo público destina-se exclusivamente aos estudantes. O acesso docente requer convite administrativo com token seguro.'}
               </p>
             </div>
 
             <div className="p-4 bg-stone-50 rounded-xl border border-stone-200 text-xs text-stone-600 text-left space-y-1">
-              <div><strong>Utilizador atual:</strong> {currentUser.name} ({currentUser.email})</div>
+              <div><strong>Utilizador atual:</strong> {currentUser.name} ({currentUser.email || 'Visitante'})</div>
               <div><strong>Perfil atribuído:</strong> {currentUser.role.toUpperCase()}</div>
-              <div className="text-[11px] text-stone-500 pt-1">
-                Se é um professor convidado, ative a sua conta utilizando o token recebido no seu e-mail institucional.
-              </div>
             </div>
 
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
@@ -2914,12 +3154,10 @@ export default function App() {
                 onClick={() => setActiveNav('dashboard')}
                 className="w-full sm:w-auto px-5 py-2.5 bg-emerald-850 hover:bg-emerald-950 text-white rounded-xl text-xs font-bold transition cursor-pointer"
               >
-                Voltar ao Painel do Aluno
+                Voltar ao Início
               </button>
               <button
-                onClick={() => {
-                  setAuthModalOpen(true);
-                }}
+                onClick={() => openAuthModal('accept_invite')}
                 className="w-full sm:w-auto px-5 py-2.5 border border-stone-300 hover:bg-stone-50 text-stone-800 rounded-xl text-xs font-bold transition cursor-pointer"
               >
                 Ativar Convite Docente
@@ -2929,9 +3167,9 @@ export default function App() {
         )}
 
         {/* ------------------------------------------------------------ */}
-        {/* VIEW J: PAINEL ADMINISTRATIVO CENTRAL */}
+        {/* VIEW J: PAINEL ADMINISTRATIVO CENTRAL (EXCLUSIVO ADMIN AUTENTICADO) */}
         {/* ------------------------------------------------------------ */}
-        {activeNav === 'admin_panel' && currentUser.role === 'admin' && (
+        {activeNav === 'admin_panel' && canAccessRoute(currentUser, 'admin_panel', Boolean(adminSession)).allowed && (
           <AdminPanel
             admin={currentUser as AdminProfile}
             allAccounts={allAccounts}
@@ -2946,47 +3184,119 @@ export default function App() {
             examsList={examsList}
             onDeleteExam={handleDeleteExam}
             onAddExam={handleAddExam}
+            onUpdateExam={handleUpdateExam}
+            onAddQuestionToExam={handleAddQuestionToExam}
+            subjectsList={subjectsList}
+            onUpdateSubjects={setSubjectsList}
             studyManualsList={studyManualsList}
             videoLessonsList={videoLessonsList}
             invitations={cloudInvitations}
             onUpdateInvitations={setCloudInvitations}
             auditLogs={cloudAuditLogs}
             onUpdateAuditLogs={setCloudAuditLogs}
-            onOpenSwitchRole={() => {
-              setAuthModalInitialRole('student');
-              setAuthModalOpen(true);
-            }}
+            onOpenSwitchRole={() => openAuthModal('login')}
+            onLogout={handleLogout}
           />
+        )}
+
+        {activeNav === 'admin_panel' && !canAccessRoute(currentUser, 'admin_panel', Boolean(adminSession)).allowed && (
+          <div className="bg-white rounded-2xl p-8 sm:p-10 border border-stone-200 shadow-md max-w-lg mx-auto space-y-6 text-center animate-fade-in my-8">
+            <div className="w-16 h-16 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center mx-auto border border-rose-200">
+              <Lock className="w-8 h-8" />
+            </div>
+            <div className="space-y-2">
+              <span className="text-[11px] font-bold bg-rose-100 text-rose-950 px-3 py-1 rounded-full uppercase tracking-wider">
+                Acesso Exclusivo do Administrador
+              </span>
+              <h2 className="text-2xl font-serif font-bold text-stone-900">
+                Painel Administrativo Protegido
+              </h2>
+              <p className="text-xs text-stone-600 leading-relaxed">
+                Apenas o e-mail administrativo autorizado com sessão verificada no servidor pode aceder a esta área.
+              </p>
+            </div>
+            <div className="flex flex-wrap justify-center gap-3">
+              <button
+                onClick={() => openAuthModal('admin')}
+                className="px-5 py-2.5 bg-rose-700 hover:bg-rose-800 text-white rounded-xl text-xs font-bold transition cursor-pointer"
+              >
+                Autenticar como Administrador
+              </button>
+              <button
+                onClick={() => setActiveNav('dashboard')}
+                className="px-5 py-2.5 border border-stone-300 text-stone-700 rounded-xl text-xs font-semibold hover:bg-stone-50 transition cursor-pointer"
+              >
+                Voltar ao Início
+              </button>
+            </div>
+          </div>
         )}
 
         {/* ------------------------------------------------------------ */}
         {/* VIEW H: PERFIL DO CANDIDATO E METAS DE ADMISSÃO */}
         {/* ------------------------------------------------------------ */}
-        {activeNav === 'profile' && (
+        {activeNav === 'profile' && !canAccessRoute(currentUser, 'profile', Boolean(adminSession)).allowed && (
+          <div className="bg-white rounded-2xl p-8 border border-stone-200 shadow-md max-w-lg mx-auto text-center space-y-5 my-8">
+            <div className="w-14 h-14 rounded-2xl bg-emerald-100 text-emerald-800 flex items-center justify-center mx-auto border border-emerald-200">
+              <User className="w-7 h-7" />
+            </div>
+            <div className="space-y-2">
+              <h2 className="text-xl font-serif font-bold text-stone-900">Perfil Académico</h2>
+              <p className="text-xs text-stone-600 leading-relaxed">
+                {canAccessRoute(currentUser, 'profile', Boolean(adminSession)).reason}
+              </p>
+            </div>
+            <div className="flex flex-wrap justify-center gap-2.5">
+              <button onClick={() => openAuthModal('login')} className="px-4 py-2 bg-emerald-800 hover:bg-emerald-900 text-white rounded-xl text-xs font-bold cursor-pointer">
+                Entrar
+              </button>
+              <button onClick={() => openAuthModal('register')} className="px-4 py-2 bg-amber-400 hover:bg-amber-300 text-stone-950 rounded-xl text-xs font-bold cursor-pointer">
+                Criar Conta de Aluno
+              </button>
+            </div>
+          </div>
+        )}
+        {activeNav === 'profile' && canAccessRoute(currentUser, 'profile', Boolean(adminSession)).allowed && (
           <div className="max-w-2xl mx-auto space-y-6 animate-fade-in">
             
-            <div className="flex items-center justify-between">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <div className="text-xs text-stone-500 uppercase tracking-wider font-semibold">Configurações Acadêmicas</div>
                 <h2 className="text-2xl font-serif font-bold text-stone-900">
-                  {currentUser.role === 'teacher' ? 'Perfil do Docente' : 'Perfil do Aluno'}
+                  {currentUser.role === 'teacher' ? 'Perfil do Docente' : currentUser.role === 'admin' ? 'Perfil Administrativo' : 'Perfil do Aluno'}
                 </h2>
                 <p className="text-xs sm:text-sm text-stone-600">
                   {currentUser.role === 'teacher'
                     ? 'Dados da titulação, instituição de ensino e especialidades curriculares.'
+                    : currentUser.role === 'admin'
+                    ? 'Identidade administrativa exclusiva do Exame Master.'
                     : 'Personalize seus objetivos de admissão para que as métricas e sugestões reflitam suas metas reais.'}
                 </p>
               </div>
 
-              <button
-                onClick={() => {
-                  setAuthModalInitialRole(currentUser.role === 'teacher' ? 'student' : 'teacher');
-                  setAuthModalOpen(true);
-                }}
-                className="px-3.5 py-1.5 bg-emerald-800 hover:bg-emerald-900 text-white rounded-lg text-xs font-semibold shadow-2xs transition"
-              >
-                {currentUser.role === 'teacher' ? 'Alternar / Registar Aluno' : 'Alternar / Registar Professor'}
-              </button>
+              <div className="flex items-center space-x-2">
+                {currentUser.role !== 'admin' && currentUser.email && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const res = await sendPasswordReset(currentUser.email);
+                      showAppToast(res.message, res.ok ? 'success' : 'error');
+                    }}
+                    className="px-3 py-1.5 border border-stone-300 hover:bg-stone-50 text-stone-800 rounded-lg text-xs font-semibold transition flex items-center space-x-1.5 cursor-pointer"
+                  >
+                    <KeyRound className="w-3.5 h-3.5 text-emerald-800" />
+                    <span>Redefinir Senha</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Terminar Sessão</span>
+                </button>
+              </div>
             </div>
 
             {/* Firebase Cloud Account Connection Card */}
@@ -2998,22 +3308,17 @@ export default function App() {
                       <Cloud className="w-5 h-5" />
                     </div>
                     <div className="text-xs">
-                      <div className="font-bold text-stone-900">Conta Google & Firebase Conectada</div>
+                      <div className="font-bold text-stone-900">Conta Autenticada na Nuvem (Firebase)</div>
                       <div className="text-stone-600 font-mono text-[11px]">{firebaseUser.email}</div>
                     </div>
                   </div>
                   <button
                     type="button"
-                    onClick={async () => {
-                      await signOutFirebase();
-                      setCurrentUser(initialStudentProfile);
-                      setActiveNav('dashboard');
-                      showAppToast('Sessão Firebase encerrada.', 'success');
-                    }}
+                    onClick={handleLogout}
                     className="px-4 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-bold transition flex items-center justify-center space-x-1.5 cursor-pointer"
                   >
                     <LogOut className="w-3.5 h-3.5" />
-                    <span>Terminar Sessão Firebase</span>
+                    <span>Terminar Sessão</span>
                   </button>
                 </>
               ) : (
@@ -3023,24 +3328,18 @@ export default function App() {
                       <Cloud className="w-5 h-5" />
                     </div>
                     <div className="text-xs">
-                      <div className="font-bold text-stone-900">Sincronizar Dados na Nuvem (Firebase)</div>
+                      <div className="font-bold text-stone-900">Sessão Local / Sem Sincronização Firebase</div>
                       <div className="text-stone-600 text-[11px]">
-                        Autentique-se com Google para guardar os seus exames, notas e metas no Firestore.
+                        Inicie sessão no Firebase para sincronizar exames, notas e metas na nuvem.
                       </div>
                     </div>
                   </div>
                   <button
                     type="button"
-                    disabled={isLoggingIn}
-                    onClick={async () => {
-                      const acc = await signInWithGoogle();
-                      if (acc) {
-                        showAppToast(`Sincronizado com Firebase como ${acc.name}!`, 'success');
-                      }
-                    }}
-                    className="px-4 py-2 bg-emerald-800 hover:bg-emerald-900 disabled:opacity-60 text-white rounded-lg text-xs font-bold transition shadow-xs cursor-pointer shrink-0"
+                    onClick={() => openAuthModal('login')}
+                    className="px-4 py-2 bg-emerald-800 hover:bg-emerald-900 text-white rounded-lg text-xs font-bold transition shadow-xs cursor-pointer shrink-0"
                   >
-                    {isLoggingIn ? 'A autenticar...' : 'Entrar com Google'}
+                    Entrar na Conta
                   </button>
                 </>
               )}
@@ -3052,7 +3351,9 @@ export default function App() {
               <div className="flex items-center justify-between pb-4 border-b border-stone-100">
                 <div className="flex items-center space-x-3">
                   <div className={`w-12 h-12 rounded-full flex items-center justify-center font-serif font-bold text-lg border ${
-                    currentUser.role === 'teacher'
+                    currentUser.role === 'admin'
+                      ? 'bg-rose-100 text-rose-950 border-rose-300'
+                      : currentUser.role === 'teacher'
                       ? 'bg-amber-100 text-amber-950 border-amber-300'
                       : 'bg-emerald-100 text-emerald-900 border-emerald-300'
                   }`}>
@@ -3062,11 +3363,17 @@ export default function App() {
                     <h3 className="font-bold text-base text-stone-900">{currentUser.name}</h3>
                     <div className="flex items-center space-x-2 text-xs text-stone-500">
                       <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                        currentUser.role === 'teacher'
+                        currentUser.role === 'admin'
+                          ? 'bg-rose-100 text-rose-900'
+                          : currentUser.role === 'teacher'
                           ? 'bg-amber-100 text-amber-900'
                           : 'bg-emerald-100 text-emerald-900'
                       }`}>
-                        {currentUser.role === 'teacher' ? 'Professor / Docente' : 'Aluno Candidato'}
+                        {currentUser.role === 'admin'
+                          ? 'Administrador'
+                          : currentUser.role === 'teacher'
+                          ? 'Professor / Docente'
+                          : 'Aluno Candidato'}
                       </span>
                       <span>·</span>
                       <span>{currentUser.email}</span>
@@ -3074,17 +3381,32 @@ export default function App() {
                   </div>
                 </div>
 
-                {currentUser.role === 'teacher' && (
+                {currentUser.role === 'teacher' && isTeacherActive(currentUser) && (
                   <button
                     onClick={() => setActiveNav('teacher_panel')}
-                    className="px-3 py-1.5 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg shadow-xs"
+                    className="px-3 py-1.5 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg shadow-xs cursor-pointer"
                   >
                     Aceder ao Painel Docente
                   </button>
                 )}
+
+                {currentUser.role === 'admin' && adminSession && (
+                  <button
+                    onClick={() => setActiveNav('admin_panel')}
+                    className="px-3 py-1.5 bg-rose-700 hover:bg-rose-800 text-white text-xs font-semibold rounded-lg shadow-xs cursor-pointer"
+                  >
+                    Abrir Painel Admin
+                  </button>
+                )}
               </div>
 
-              {currentUser.role === 'teacher' ? (
+              {currentUser.role === 'admin' ? (
+                <div className="space-y-3 text-xs text-stone-700">
+                  <div><strong>E-mail Autorizado:</strong> {AUTHORIZED_ADMIN_EMAIL}</div>
+                  <div><strong>Cargo:</strong> {(currentUser as AdminProfile).title}</div>
+                  <p className="text-stone-500">Para alterar a senha de acesso administrativo, utilize a aba Segurança & Senha no Painel Administrativo Central.</p>
+                </div>
+              ) : currentUser.role === 'teacher' ? (
                 // TEACHER VIEW IN PROFILE
                 <div className="space-y-4 text-xs">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -3119,7 +3441,7 @@ export default function App() {
                   )}
                 </div>
               ) : (
-                // STUDENT VIEW IN PROFILE
+                // STUDENT VIEW IN PROFILE (Email and Role are strictly immutable)
                 <div className="space-y-4">
                   <div className="space-y-1.5">
                     <label className="text-xs font-bold text-stone-700">Nome Completo</label>
@@ -3135,16 +3457,17 @@ export default function App() {
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-stone-700">Endereço de E-mail</label>
+                    <label className="text-xs font-bold text-stone-700">Endereço de E-mail (Imutável)</label>
                     <input
                       type="email"
                       value={userTarget.email}
-                      onChange={(e) => {
-                        setUserTarget(prev => ({ ...prev, email: e.target.value }));
-                        setCurrentUser(prev => ({ ...prev, email: e.target.value }));
-                      }}
-                      className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800"
+                      readOnly
+                      disabled
+                      className="w-full text-xs p-2.5 border border-stone-200 bg-stone-100 text-stone-500 rounded-lg cursor-not-allowed"
                     />
+                    <p className="text-[10px] text-stone-400">
+                      O e-mail e o papel da conta são definidos na criação e não podem ser alterados pelo perfil.
+                    </p>
                   </div>
 
                   <div className="space-y-1.5">
@@ -3226,7 +3549,7 @@ export default function App() {
                     </p>
 
                     <div className="flex flex-wrap gap-2 pt-1">
-                      {SUBJECTS.map(sub => {
+                      {activeSubjectNames.map(sub => {
                         const isEnrolled = myEnrolledSubjects.includes(sub);
                         return (
                           <button
@@ -3249,24 +3572,26 @@ export default function App() {
                 </div>
               )}
 
-              <div className="pt-4 border-t border-stone-100 flex items-center justify-between">
-                <span className="text-[11px] text-stone-500">
-                  {isCloudSession
-                    ? 'Sincronizado em tempo real com o Firebase Firestore.'
-                    : 'Os dados são salvos automaticamente no armazenamento local do navegador.'}
-                </span>
-                <button
-                  onClick={async () => {
-                    if (isCloudSession && currentUser.role === 'student') {
-                      await syncStudentProfileToCloud(currentUser as StudentProfile, bookmarkedIds);
-                    }
-                    showAppToast('Configurações do perfil guardadas com sucesso!', 'success');
-                  }}
-                  className="px-5 py-2 bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-xs rounded-lg shadow-xs transition cursor-pointer"
-                >
-                  Salvar Alterações
-                </button>
-              </div>
+              {currentUser.role === 'student' && (
+                <div className="pt-4 border-t border-stone-100 flex items-center justify-between">
+                  <span className="text-[11px] text-stone-500">
+                    {isCloudSession
+                      ? 'Sincronizado em tempo real com o Firebase Firestore.'
+                      : 'Os dados são salvos automaticamente no armazenamento local do navegador.'}
+                  </span>
+                  <button
+                    onClick={async () => {
+                      if (isCloudSession && currentUser.role === 'student') {
+                        await syncStudentProfileToCloud(currentUser as StudentProfile, bookmarkedIds);
+                      }
+                      showAppToast('Configurações do perfil guardadas com sucesso!', 'success');
+                    }}
+                    className="px-5 py-2 bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-xs rounded-lg shadow-xs transition cursor-pointer"
+                  >
+                    Salvar Alterações
+                  </button>
+                </div>
+              )}
 
             </div>
 
@@ -3275,7 +3600,7 @@ export default function App() {
 
       </main>
 
-      {/* Global Auth Modal with Student registration and controlled Teacher Invitation activation */}
+      {/* Global Auth Modal: Entrar, Cadastro Exclusivo de Alunos, Convite Docente e Acesso Administrativo */}
       <AuthModal
         isOpen={authModalOpen}
         onClose={() => {
@@ -3283,17 +3608,16 @@ export default function App() {
           setAuthInviteToken(undefined);
         }}
         currentUser={currentUser}
-        initialRole={authModalInitialRole}
+        initialMode={authModalMode}
         initialInviteToken={authInviteToken}
+        invitations={cloudInvitations}
         onLogin={(account) => {
           setCurrentUser(account);
-          if (account.role === 'admin') {
-            setActiveNav('admin_panel');
-          } else if (account.role === 'teacher') {
-            setActiveNav('teacher_panel');
-          } else {
-            setActiveNav('dashboard');
-          }
+          const targetRoute = getDefaultRouteForAccount(
+            account,
+            account.role === 'admin' || Boolean(adminSession)
+          );
+          setActiveNav(targetRoute);
         }}
       />
 
@@ -3602,7 +3926,7 @@ export default function App() {
             return (
               <button
                 key={item.id}
-                onClick={() => setActiveNav(item.id as any)}
+                onClick={() => setActiveNav(item.id as AppRoute)}
                 className={`flex flex-col items-center justify-center py-1 transition-colors relative cursor-pointer ${
                   isActive ? 'text-emerald-950 font-bold' : 'text-stone-700 hover:text-stone-900'
                 }`}

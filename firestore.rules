@@ -56,6 +56,7 @@ service cloud.firestore {
           'uid', 'role', 'name', 'email', 'phone',
           'targetUniversity', 'targetCourse', 'targetYear', 'targetCutoffScore',
           'secondarySchool', 'province', 'enrolledSubjects', 'bookmarkedIds',
+          'accountStatus', 'suspensionReason',
           'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.uid) &&
@@ -79,6 +80,8 @@ service cloud.firestore {
           data.bookmarkedIds.size() <= 200 &&
           (data.bookmarkedIds.size() == 0 || data.bookmarkedIds[0] is string)
         )) &&
+        (!('accountStatus' in data) || data.accountStatus in ['ACTIVE', 'SUSPENDED']) &&
+        (!('suspensionReason' in data) || isBoundedString(data.suspensionReason, 0, 300)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -96,7 +99,7 @@ service cloud.firestore {
       return data.keys().hasAll(['uid', 'role', 'name', 'email', 'institution', 'specialties', 'status', 'createdAt', 'updatedAt']) &&
         data.keys().hasOnly([
           'uid', 'role', 'name', 'email', 'phone', 'institution', 'titleOrRank',
-          'specialties', 'academicBio', 'nuitOrStaffId', 'status', 'invitedBy',
+          'specialties', 'permissions', 'academicBio', 'nuitOrStaffId', 'status', 'invitedBy',
           'invitationId', 'suspensionReason', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.uid) &&
@@ -110,6 +113,11 @@ service cloud.firestore {
         data.specialties.size() >= 1 &&
         data.specialties.size() <= 10 &&
         data.specialties[0] is string &&
+        (!('permissions' in data) || (
+          data.permissions is list &&
+          data.permissions.size() <= 12 &&
+          (data.permissions.size() == 0 || data.permissions[0] is string)
+        )) &&
         (!('academicBio' in data) || isBoundedString(data.academicBio, 0, 600)) &&
         (!('nuitOrStaffId' in data) || isBoundedString(data.nuitOrStaffId, 0, 40)) &&
         data.status in ['INVITED', 'PENDING', 'ACTIVE', 'SUSPENDED', 'REVOKED'] &&
@@ -123,9 +131,9 @@ service cloud.firestore {
     function isValidInvitation(data) {
       return data.keys().hasAll(['id', 'email', 'institution', 'specialties', 'token', 'status', 'invitedByAdminUid', 'invitedByAdminEmail', 'createdAt', 'updatedAt']) &&
         data.keys().hasOnly([
-          'id', 'email', 'fullName', 'institution', 'specialties', 'token',
+          'id', 'email', 'fullName', 'institution', 'specialties', 'permissions', 'token',
           'status', 'invitedByAdminUid', 'invitedByAdminEmail', 'invitedByAdminName',
-          'expiresAt', 'inviteLink', 'usedByUid', 'createdAt', 'updatedAt'
+          'expiresAt', 'expiresAtIso', 'inviteLink', 'usedByUid', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.id) &&
         isBoundedString(data.email, 5, 160) &&
@@ -135,12 +143,18 @@ service cloud.firestore {
         data.specialties.size() >= 1 &&
         data.specialties.size() <= 10 &&
         data.specialties[0] is string &&
+        (!('permissions' in data) || (
+          data.permissions is list &&
+          data.permissions.size() <= 12 &&
+          (data.permissions.size() == 0 || data.permissions[0] is string)
+        )) &&
         isBoundedString(data.token, 6, 64) &&
         data.status in ['INVITED', 'PENDING', 'USED', 'EXPIRED', 'REVOKED'] &&
         isValidId(data.invitedByAdminUid) &&
         isBoundedString(data.invitedByAdminEmail, 5, 160) &&
         (!('invitedByAdminName' in data) || isBoundedString(data.invitedByAdminName, 0, 120)) &&
         (!('expiresAt' in data) || isBoundedString(data.expiresAt, 0, 64)) &&
+        (!('expiresAtIso' in data) || isBoundedString(data.expiresAtIso, 0, 64)) &&
         (!('inviteLink' in data) || isBoundedString(data.inviteLink, 0, 300)) &&
         (!('usedByUid' in data) || isValidId(data.usedByUid)) &&
         data.createdAt is timestamp &&
@@ -465,7 +479,7 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'name', 'phone', 'institution', 'titleOrRank', 'specialties',
+          'name', 'phone', 'institution', 'titleOrRank', 'specialties', 'permissions',
           'academicBio', 'status', 'suspensionReason', 'updatedAt'
         ]);
       allow delete: if isAdmin() && isValidId(teacherId);

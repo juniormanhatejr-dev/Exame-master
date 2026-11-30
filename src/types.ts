@@ -50,6 +50,7 @@ export interface Exam {
   authorName?: string;
   authorInstitution?: string;
   authorEmail?: string;
+  isPublished?: boolean;
 }
 
 export interface StudyManual {
@@ -105,6 +106,8 @@ export interface StudentProfile {
   secondarySchool?: string; // e.g. Escola Secundária Josina Machel
   province?: string; // e.g. Maputo Cidade, Sofala, Nampula
   enrolledSubjects?: string[]; // Disciplinas em que o aluno está oficialmente inscrito para avaliação
+  accountStatus?: 'ACTIVE' | 'SUSPENDED';
+  suspensionReason?: string;
 }
 
 export type TeacherAccountStatus = 'INVITED' | 'PENDING' | 'ACTIVE' | 'SUSPENDED' | 'REVOKED' | 'ativo' | 'pendente' | 'suspenso';
@@ -118,6 +121,7 @@ export interface TeacherProfile {
   institution: string; // e.g. Universidade Eduardo Mondlane (UEM), Escola Secundária da Polana
   titleOrRank?: string; // e.g. Docente Universitário, Professor Assistente, Mestre em Educação
   specialties: string[]; // e.g. ['Matemática', 'Física']
+  permissions?: string[]; // Permissões granulares activadas/desactivadas pelo administrador
   academicBio?: string;
   nuitOrStaffId?: string;
   status: TeacherAccountStatus;
@@ -135,14 +139,23 @@ export interface TeacherInvitation {
   fullName?: string;
   institution: string;
   specialties: string[];
+  permissions?: string[];
   token: string; // Token aleatório, seguro, temporário e de utilização única (ex: MZ-PROF-7A9B-2026)
   status: 'INVITED' | 'PENDING' | 'USED' | 'EXPIRED' | 'REVOKED';
   invitedByAdminEmail: string;
   invitedByAdminName: string;
   createdAt: string;
   expiresAt: string;
+  expiresAtIso?: string;
   usedAt?: string;
   inviteLink: string;
+}
+
+export interface SubjectDefinition {
+  id: string;
+  name: string;
+  area: string;
+  active: boolean;
 }
 
 export interface AdminProfile {

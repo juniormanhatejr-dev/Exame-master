@@ -83,34 +83,46 @@ function normalizeDisplayName(name: string | null | undefined, fallback = 'Utili
 // ---------------------------------------------------------------------------
 // 1. Resolve Authenticated User Role & Profile from Firestore
 // ---------------------------------------------------------------------------
+import { DEFAULT_TEACHER_PERMISSIONS, isInvitationExpired } from './rbac';
+
 const inFlightAccountResolutions = new Map<string, Promise<UserAccount>>();
 
 export async function resolveAuthenticatedAccount(
-  firebaseUser: FirebaseUser
+  firebaseUser: FirebaseUser,
+  options?: { allowAdminSession?: boolean }
 ): Promise<UserAccount> {
-  const existingPromise = inFlightAccountResolutions.get(firebaseUser.uid);
+  const allowAdmin = Boolean(options?.allowAdminSession);
+  const cacheKey = `${firebaseUser.uid}:${allowAdmin ? 'adm' : 'std'}`;
+  const existingPromise = inFlightAccountResolutions.get(cacheKey);
   if (existingPromise) {
     return existingPromise;
   }
 
-  const resolutionPromise = resolveAuthenticatedAccountInternal(firebaseUser).finally(() => {
-    inFlightAccountResolutions.delete(firebaseUser.uid);
+  const resolutionPromise = resolveAuthenticatedAccountInternal(firebaseUser, allowAdmin).finally(() => {
+    inFlightAccountResolutions.delete(cacheKey);
   });
-  inFlightAccountResolutions.set(firebaseUser.uid, resolutionPromise);
+  inFlightAccountResolutions.set(cacheKey, resolutionPromise);
   return resolutionPromise;
 }
 
 async function resolveAuthenticatedAccountInternal(
-  firebaseUser: FirebaseUser
+  firebaseUser: FirebaseUser,
+  allowAdminSession: boolean
 ): Promise<UserAccount> {
   const uid = sanitizeFirestoreId(firebaseUser.uid, 'uid');
   const email = normalizeEmail(firebaseUser.email, uid);
   const displayName = normalizeDisplayName(firebaseUser.displayName, email.split('@')[0] || 'Utilizador');
 
-  // A. Check if user is Admin (bootstrapped email or /admins/{uid} document)
+  // A. Check if user is Admin (NEVER auto-elevate without verified Admin Portal session)
+  const isAdminEmail = email === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
+  if (isAdminEmail && !allowAdminSession) {
+    throw new Error('ADMIN_PORTAL_REQUIRED');
+  }
+
   const isBootstrappedAdmin =
+    allowAdminSession &&
     firebaseUser.emailVerified &&
-    email === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
+    isAdminEmail;
 
   let adminSnap;
   try {
@@ -121,7 +133,7 @@ async function resolveAuthenticatedAccountInternal(
 
   const isAdminDoc = adminSnap.exists();
 
-  if (isBootstrappedAdmin || isAdminDoc) {
+  if ((isBootstrappedAdmin || isAdminDoc) && allowAdminSession) {
     if (!isAdminDoc && isBootstrappedAdmin) {
       try {
         await setDoc(doc(db, 'admins', uid), {
@@ -171,6 +183,10 @@ async function resolveAuthenticatedAccountInternal(
     return adminProfile;
   }
 
+  if (isAdminDoc && !allowAdminSession) {
+    throw new Error('ADMIN_PORTAL_REQUIRED');
+  }
+
   // B. Check if user is a Teacher in /teachers/{uid}
   let teacherSnap;
   try {
@@ -192,6 +208,9 @@ async function resolveAuthenticatedAccountInternal(
       specialties: Array.isArray(data.specialties) && data.specialties.length > 0
         ? data.specialties.map(String)
         : ['Matemática'],
+      permissions: Array.isArray(data.permissions) && data.permissions.length > 0
+        ? data.permissions.map(String)
+        : DEFAULT_TEACHER_PERMISSIONS,
       academicBio: data.academicBio ? String(data.academicBio) : undefined,
       nuitOrStaffId: data.nuitOrStaffId ? String(data.nuitOrStaffId) : undefined,
       status: (data.status as TeacherAccountStatus) || 'PENDING',
@@ -228,6 +247,8 @@ async function resolveAuthenticatedAccountInternal(
         Array.isArray(data.enrolledSubjects) && data.enrolledSubjects.length > 0
           ? data.enrolledSubjects.map(String)
           : ['Matemática'],
+      accountStatus: data.accountStatus === 'SUSPENDED' ? 'SUSPENDED' : 'ACTIVE',
+      suspensionReason: data.suspensionReason ? String(data.suspensionReason) : undefined,
     };
     return studentProfile;
   }
@@ -866,6 +887,9 @@ export function subscribeAdminManagementData(callbacks: {
           institution: String(data.institution || 'UEM'),
           titleOrRank: data.titleOrRank ? String(data.titleOrRank) : undefined,
           specialties: Array.isArray(data.specialties) ? data.specialties.map(String) : ['Matemática'],
+          permissions: Array.isArray(data.permissions) && data.permissions.length > 0
+            ? data.permissions.map(String)
+            : DEFAULT_TEACHER_PERMISSIONS,
           academicBio: data.academicBio ? String(data.academicBio) : undefined,
           nuitOrStaffId: data.nuitOrStaffId ? String(data.nuitOrStaffId) : undefined,
           status: (data.status as TeacherAccountStatus) || 'ACTIVE',
@@ -920,6 +944,8 @@ export function subscribeAdminManagementData(callbacks: {
               enrolledSubjects: Array.isArray(data.enrolledSubjects)
                 ? data.enrolledSubjects.map(String)
                 : ['Matemática'],
+              accountStatus: data.accountStatus === 'SUSPENDED' ? 'SUSPENDED' : 'ACTIVE',
+              suspensionReason: data.suspensionReason ? String(data.suspensionReason) : undefined,
             };
           });
         callbacks.onUsers?.(students);
@@ -934,6 +960,26 @@ export function subscribeAdminManagementData(callbacks: {
     unsubLogs();
     unsubUsers();
   };
+}
+
+export async function updateStudentStatusInCloud(
+  studentId: string,
+  accountStatus: 'ACTIVE' | 'SUSPENDED',
+  suspensionReason?: string
+): Promise<void> {
+  const safeId = sanitizeFirestoreId(studentId, 'student');
+  try {
+    await updateDoc(
+      doc(db, 'users', safeId),
+      compactObject({
+        accountStatus,
+        suspensionReason: suspensionReason ? clampString(suspensionReason, 300) : '',
+        updatedAt: serverTimestamp(),
+      })
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `users/${safeId}`);
+  }
 }
 
 export async function createInvitationInCloud(
@@ -964,6 +1010,11 @@ export async function createInvitationInCloud(
           ? clampString(invite.invitedByAdminName, 120)
           : undefined,
         expiresAt: clampString(invite.expiresAt, 64),
+        expiresAtIso: invite.expiresAtIso ? clampString(invite.expiresAtIso, 64) : undefined,
+        permissions:
+          invite.permissions && invite.permissions.length > 0
+            ? invite.permissions.slice(0, 12)
+            : undefined,
         inviteLink: clampString(invite.inviteLink, 300),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -976,7 +1027,11 @@ export async function createInvitationInCloud(
 
 export async function updateInvitationInCloud(
   invId: string,
-  patch: { status?: 'INVITED' | 'PENDING' | 'EXPIRED' | 'REVOKED'; expiresAt?: string }
+  patch: {
+    status?: 'INVITED' | 'PENDING' | 'EXPIRED' | 'REVOKED';
+    expiresAt?: string;
+    expiresAtIso?: string;
+  }
 ): Promise<void> {
   const safeId = sanitizeFirestoreId(invId, 'inv');
   try {
@@ -985,6 +1040,7 @@ export async function updateInvitationInCloud(
       compactObject({
         status: patch.status,
         expiresAt: patch.expiresAt ? clampString(patch.expiresAt, 64) : undefined,
+        expiresAtIso: patch.expiresAtIso ? clampString(patch.expiresAtIso, 64) : undefined,
         updatedAt: serverTimestamp(),
       })
     );
@@ -1001,6 +1057,7 @@ export async function updateTeacherInCloud(
     institution?: string;
     titleOrRank?: string;
     specialties?: string[];
+    permissions?: string[];
     academicBio?: string;
     status?: 'INVITED' | 'PENDING' | 'ACTIVE' | 'SUSPENDED' | 'REVOKED';
     suspensionReason?: string;
@@ -1019,6 +1076,10 @@ export async function updateTeacherInCloud(
           patch.specialties && patch.specialties.length > 0
             ? patch.specialties.slice(0, 10)
             : undefined,
+        permissions:
+          patch.permissions && patch.permissions.length > 0
+            ? patch.permissions.slice(0, 12)
+            : undefined,
         academicBio: patch.academicBio !== undefined ? clampString(patch.academicBio, 600) : undefined,
         status: patch.status,
         suspensionReason:
@@ -1036,7 +1097,7 @@ export async function fetchInvitedTeacherTokensForEmail(
 ): Promise<TeacherInvitation[]> {
   try {
     const snap = await getDocs(
-      query(collection(db, 'invitations'), where('email', '==', userEmail.trim()))
+      query(collection(db, 'invitations'), where('email', '==', userEmail.trim().toLowerCase()))
     );
     return snap.docs.map((d) => d.data() as TeacherInvitation);
   } catch (error) {
@@ -1052,9 +1113,14 @@ export async function acceptTeacherInvitationAtomically(params: {
   staffId?: string;
 }): Promise<TeacherProfile> {
   const { firebaseUser, invitation, teacherName, phone, staffId } = params;
+
+  if (invitation.status === 'USED' || invitation.status === 'REVOKED' || isInvitationExpired(invitation)) {
+    throw new Error('Este convite já não se encontra válido ou expirou.');
+  }
+
   const uid = sanitizeFirestoreId(firebaseUser.uid, 'tch');
   const invId = sanitizeFirestoreId(invitation.id, 'inv');
-  const email = firebaseUser.email || invitation.email;
+  const email = (firebaseUser.email || invitation.email).trim().toLowerCase();
   const cleanName = normalizeDisplayName(teacherName, 'Docente');
   const cleanPhone = phone ? clampString(phone, 32) : undefined;
   const cleanInstitution = clampString(invitation.institution, 140, 'Universidade Eduardo Mondlane (UEM)');
@@ -1134,6 +1200,9 @@ export async function acceptTeacherInvitationAtomically(params: {
       institution: cleanInstitution,
       titleOrRank: 'Docente Convidado e Homologado',
       specialties: cleanSpecialties,
+      permissions: invitation.permissions && invitation.permissions.length > 0
+        ? invitation.permissions
+        : DEFAULT_TEACHER_PERMISSIONS,
       nuitOrStaffId: staffId ? clampString(staffId, 40) : undefined,
       status: 'ACTIVE',
       invitedBy: invitation.invitedByAdminEmail,
@@ -1160,7 +1229,7 @@ export async function logAuditEventToCloud(
         actorUid: safeActorUid,
         timestamp: clampString(entry.timestamp, 64, new Date().toLocaleTimeString('pt-MZ')),
         action: clampString(entry.action, 160, 'EVENTO_SISTEMA'),
-        userEmail: clampString(entry.userEmail, 160, 'admin@examemaster.co.mz'),
+        userEmail: clampString(entry.userEmail, 160, BOOTSTRAPPED_ADMIN_EMAIL),
         details: clampString(entry.details, 800, 'Operação registada.'),
         status,
         adminResponsible: entry.adminResponsible

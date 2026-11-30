@@ -9,10 +9,14 @@ import {
   Question,
   TeacherEvaluation,
   AcademicContactMessage,
-  ExamAttemptRecord,
-  ClassGroup
+  ExamAttemptRecord
 } from '../types';
-import { UNIVERSITIES, SUBJECTS, INITIAL_CLASS_GROUPS } from '../data/mockData';
+import { UNIVERSITIES, SUBJECTS } from '../data/mockData';
+import {
+  DEFAULT_TEACHER_PERMISSIONS,
+  hasPermission,
+  normalizeTeacherStatus,
+} from '../services/rbac';
 import { 
   BookOpen, 
   CheckCircle, 
@@ -26,25 +30,19 @@ import {
   File, 
   Film, 
   Download, 
-  FolderCheck,
-  Building,
   Check,
-  Eye,
-  ArrowRight,
   Sparkles,
-  ShieldCheck,
   GraduationCap,
   MessageSquare,
   Send,
   UserCheck,
-  User,
   Star,
-  Clock,
-  Phone,
-  Mail,
   Users,
   PlusCircle,
-  BarChart3
+  BarChart3,
+  LogOut,
+  Edit,
+  Lock
 } from 'lucide-react';
 
 interface TeacherDashboardProps {
@@ -52,6 +50,7 @@ interface TeacherDashboardProps {
   examsList: Exam[];
   studyManualsList: StudyManual[];
   videoLessonsList: VideoLesson[];
+  subjectsList?: string[];
   registeredStudents?: StudentProfile[];
   evaluations?: TeacherEvaluation[];
   onAddEvaluation?: (ev: TeacherEvaluation) => void;
@@ -60,6 +59,7 @@ interface TeacherDashboardProps {
   onSendMessage?: (msg: AcademicContactMessage) => void;
   allAttempts?: ExamAttemptRecord[];
   onAddExam: (exam: Exam) => void;
+  onUpdateExam?: (exam: Exam) => void;
   onDeleteExam: (examId: string) => void;
   onAddStudyManual: (manual: StudyManual) => void;
   onDeleteStudyManual: (manualId: string) => void;
@@ -67,6 +67,7 @@ interface TeacherDashboardProps {
   onDeleteVideoLesson: (videoId: string) => void;
   onAddQuestionToExam?: (examId: string, question: Question) => void;
   onOpenSwitchRole: () => void;
+  onLogout?: () => void;
 }
 
 export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
@@ -74,6 +75,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   examsList,
   studyManualsList,
   videoLessonsList,
+  subjectsList = SUBJECTS,
   registeredStudents = [],
   evaluations = [],
   onAddEvaluation,
@@ -82,15 +84,24 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   onSendMessage,
   allAttempts = [],
   onAddExam,
+  onUpdateExam,
   onDeleteExam,
   onAddStudyManual,
   onDeleteStudyManual,
   onAddVideoLesson,
   onDeleteVideoLesson,
-  onOpenSwitchRole
+  onAddQuestionToExam,
+  onOpenSwitchRole,
+  onLogout
 }) => {
-  const [activeTab, setActiveTab] = useState<'upload_hub' | 'students_evaluations' | 'exams' | 'manuals' | 'videos'>('students_evaluations');
+  const [activeTab, setActiveTab] = useState<'upload_hub' | 'questions' | 'students_evaluations' | 'exams' | 'manuals' | 'videos'>('students_evaluations');
   const [uploadCategory, setUploadCategory] = useState<'exam' | 'manual' | 'video'>('exam');
+
+  const canPublishExams = hasPermission(teacher, 'publish_exams');
+  const canManageQuestions = hasPermission(teacher, 'manage_questions');
+  const canPublishManuals = hasPermission(teacher, 'publish_manuals');
+  const canPublishVideos = hasPermission(teacher, 'publish_videos');
+  const canEvaluateStudents = hasPermission(teacher, 'evaluate_students');
 
   // Confirmation modal state for deletions
   const [deleteModal, setDeleteModal] = useState<{
@@ -155,6 +166,21 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   const myExams = examsList.filter(ex => ex.authorId === teacher.id);
   const myManuals = studyManualsList.filter(m => m.authorId === teacher.id);
   const myVideos = videoLessonsList.filter(v => v.authorId === teacher.id);
+  const myMessagesCount = academicMessages.filter(m => m.teacherId === teacher.id).length;
+
+  // Question Bank state
+  const [qExamId, setQExamId] = useState<string>(() => myExams[0]?.id || '');
+  const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null);
+  const [qTopic, setQTopic] = useState('');
+  const [qDifficulty, setQDifficulty] = useState<'Fácil' | 'Médio' | 'Difícil'>('Médio');
+  const [qStatement, setQStatement] = useState('');
+  const [qOptA, setQOptA] = useState('');
+  const [qOptB, setQOptB] = useState('');
+  const [qOptC, setQOptC] = useState('');
+  const [qOptD, setQOptD] = useState('');
+  const [qCorrect, setQCorrect] = useState<'A' | 'B' | 'C' | 'D'>('A');
+  const [qExplanation, setQExplanation] = useState('');
+  const [qStudyTip, setQStudyTip] = useState('');
 
   // Format file size helper
   const formatFileSize = (bytes: number): string => {
@@ -217,6 +243,19 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   // -------------------------------------------------------------
   const handlePublish = (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (uploadCategory === 'exam' && !canPublishExams) {
+      showError('Permissão "Publicar Exames" desactivada pela administração.');
+      return;
+    }
+    if (uploadCategory === 'manual' && !canPublishManuals) {
+      showError('Permissão "Publicar Manuais" desactivada pela administração.');
+      return;
+    }
+    if (uploadCategory === 'video' && !canPublishVideos) {
+      showError('Permissão "Publicar Vídeo Aulas" desactivada pela administração.');
+      return;
+    }
 
     if (!contentTheme.trim()) {
       showError('Por favor, informe o tema antes de publicar.');
@@ -420,10 +459,90 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   };
 
   // -------------------------------------------------------------
+  // QUESTION BANK HANDLERS
+  // -------------------------------------------------------------
+  const effectiveQuestionExam = myExams.find(e => e.id === qExamId) || myExams[0];
+
+  const handleSaveQuestion = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canManageQuestions) {
+      showError('Permissão "Gerir Perguntas" desactivada pela administração.');
+      return;
+    }
+    if (!effectiveQuestionExam) {
+      showError('Crie ou carregue primeiro um exame próprio para associar questões.');
+      return;
+    }
+    if (!qStatement.trim() || !qOptA.trim() || !qOptB.trim() || !qOptC.trim() || !qOptD.trim()) {
+      showError('Preencha o enunciado e as 4 alternativas (A, B, C e D).');
+      return;
+    }
+
+    const questionObj: Question = {
+      id: editingQuestionId || `q-${teacher.id}-${Date.now()}`,
+      examId: effectiveQuestionExam.id,
+      university: effectiveQuestionExam.university,
+      subject: effectiveQuestionExam.subject,
+      year: effectiveQuestionExam.year,
+      topic: qTopic.trim() || 'Tópico Geral',
+      difficulty: qDifficulty,
+      statement: qStatement.trim(),
+      options: [
+        { key: 'A', text: qOptA.trim() },
+        { key: 'B', text: qOptB.trim() },
+        { key: 'C', text: qOptC.trim() },
+        { key: 'D', text: qOptD.trim() },
+      ],
+      correctOption: qCorrect,
+      explanation: {
+        summary: qExplanation.trim() || 'Resolução comentada pelo docente.',
+        steps: qExplanation.trim() ? [qExplanation.trim()] : ['Resolução comentada pelo docente.'],
+        keyFormulaOrConcept: qStudyTip.trim() || undefined,
+      },
+    };
+
+    if (editingQuestionId && onUpdateExam) {
+      const updatedQuestions = effectiveQuestionExam.questions.map(q =>
+        q.id === editingQuestionId ? questionObj : q
+      );
+      onUpdateExam({
+        ...effectiveQuestionExam,
+        totalQuestions: updatedQuestions.length,
+        questions: updatedQuestions,
+      });
+      showSuccess('Questão actualizada com sucesso!');
+    } else if (onAddQuestionToExam) {
+      onAddQuestionToExam(effectiveQuestionExam.id, questionObj);
+      showSuccess('Nova questão adicionada ao exame!');
+    }
+
+    setEditingQuestionId(null);
+    setQTopic('');
+    setQStatement('');
+    setQOptA('');
+    setQOptB('');
+    setQOptC('');
+    setQOptD('');
+    setQExplanation('');
+    setQStudyTip('');
+  };
+
+  const handleDeleteQuestion = (exam: Exam, questionId: string) => {
+    if (!onUpdateExam || !canManageQuestions) return;
+    const updatedQuestions = exam.questions.filter(q => q.id !== questionId);
+    onUpdateExam({
+      ...exam,
+      totalQuestions: updatedQuestions.length,
+      questions: updatedQuestions,
+    });
+    showSuccess('Questão removida do exame.');
+  };
+
+  // -------------------------------------------------------------
   // REQUISITO 5: Apenas role teacher e status ACTIVE podem aceder ao painel
   // -------------------------------------------------------------
-  const normalizedStatus = (teacher.status || 'ACTIVE').toUpperCase();
-  const isAuthorized = normalizedStatus === 'ACTIVE' || normalizedStatus === 'ATIVO';
+  const normalizedStatus = normalizeTeacherStatus(teacher.status);
+  const isAuthorized = normalizedStatus === 'ACTIVE';
 
   if (!isAuthorized) {
     return (
@@ -567,58 +686,55 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
             </div>
 
             <button
-              onClick={onOpenSwitchRole}
-              className="w-full text-center py-2 bg-stone-700 hover:bg-stone-600 text-white rounded-lg text-xs font-semibold transition"
+              onClick={onLogout || onOpenSwitchRole}
+              className="w-full text-center py-2 bg-stone-700 hover:bg-rose-800 text-white rounded-lg text-xs font-semibold transition flex items-center justify-center space-x-1.5 cursor-pointer"
             >
-              Trocar Perfil / Registar Aluno
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Terminar Sessão</span>
             </button>
           </div>
         </div>
       </div>
 
-      {/* 4 Metric Cards as requested */}
+      {/* Real Teacher Metrics */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* 128 Estudantes */}
         <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm flex items-center space-x-4">
           <div className="w-12 h-12 rounded-xl bg-blue-100 text-blue-900 flex items-center justify-center shrink-0">
             <Users className="w-6 h-6" />
           </div>
           <div>
-            <div className="text-2xl sm:text-3xl font-serif font-bold text-black leading-none">128</div>
-            <div className="text-xs sm:text-sm text-black font-semibold mt-1">Estudantes</div>
+            <div className="text-2xl sm:text-3xl font-serif font-bold text-black">{enrolledStudents.length}</div>
+            <div className="text-xs sm:text-sm text-black font-semibold mt-1">Alunos na Disciplina</div>
           </div>
         </div>
 
-        {/* 45 Testes criados */}
         <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm flex items-center space-x-4">
           <div className="w-12 h-12 rounded-xl bg-emerald-100 text-emerald-900 flex items-center justify-center shrink-0">
             <FileText className="w-6 h-6" />
           </div>
           <div>
-            <div className="text-2xl sm:text-3xl font-serif font-bold text-black leading-none">45</div>
-            <div className="text-xs sm:text-sm text-black font-semibold mt-1">Testes criados</div>
+            <div className="text-2xl sm:text-3xl font-serif font-bold text-black">{myExams.length}</div>
+            <div className="text-xs sm:text-sm text-black font-semibold mt-1">Meus Exames</div>
           </div>
         </div>
 
-        {/* 32 Materiais publicados */}
         <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm flex items-center space-x-4">
           <div className="w-12 h-12 rounded-xl bg-amber-100 text-amber-950 flex items-center justify-center shrink-0">
             <BookOpen className="w-6 h-6" />
           </div>
           <div>
-            <div className="text-2xl sm:text-3xl font-serif font-bold text-black leading-none">32</div>
-            <div className="text-xs sm:text-sm text-black font-semibold mt-1">Materiais publicados</div>
+            <div className="text-2xl sm:text-3xl font-serif font-bold text-black">{myManuals.length + myVideos.length}</div>
+            <div className="text-xs sm:text-sm text-black font-semibold mt-1">Manuais & Vídeos</div>
           </div>
         </div>
 
-        {/* 12 Dúvidas pendentes */}
         <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm flex items-center space-x-4">
           <div className="w-12 h-12 rounded-xl bg-rose-100 text-rose-900 flex items-center justify-center shrink-0">
             <MessageSquare className="w-6 h-6" />
           </div>
           <div>
-            <div className="text-2xl sm:text-3xl font-serif font-bold text-black leading-none">12</div>
-            <div className="text-xs sm:text-sm text-black font-semibold mt-1">Dúvidas pendentes</div>
+            <div className="text-2xl sm:text-3xl font-serif font-bold text-black">{myMessagesCount}</div>
+            <div className="text-xs sm:text-sm text-black font-semibold mt-1">Mensagens Académicas</div>
           </div>
         </div>
       </div>
@@ -627,8 +743,8 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
       <div className="bg-white rounded-2xl border border-stone-200 p-5 sm:p-6 shadow-sm space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-stone-200 pb-3 gap-1">
           <h3 className="font-serif font-bold text-lg sm:text-xl text-black">Menu de funcionalidades</h3>
-          <span className="text-xs text-stone-600 italic">
-            Exemplo ilustrativo da estrutura do painel, não dados reais.
+          <span className="text-xs text-stone-500">
+            Permissões activas: {(teacher.permissions || DEFAULT_TEACHER_PERMISSIONS).length}
           </span>
         </div>
 
@@ -648,7 +764,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
           {/* Banco de questões */}
           <button 
             type="button"
-            onClick={() => setActiveTab('exams')}
+            onClick={() => setActiveTab('questions')}
             className="p-4 rounded-xl border border-stone-200 hover:border-emerald-700 bg-stone-50/70 hover:bg-white transition text-center space-y-2 group shadow-2xs cursor-pointer"
           >
             <div className="w-11 h-11 rounded-xl bg-blue-100 group-hover:bg-blue-800 text-blue-900 group-hover:text-white flex items-center justify-center mx-auto transition shadow-2xs">
@@ -758,8 +874,20 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
         </button>
 
         <button
+          onClick={() => setActiveTab('questions')}
+          className={`px-4 py-2.5 rounded-xl flex items-center space-x-2 transition shrink-0 ${
+            activeTab === 'questions'
+              ? 'bg-emerald-850 text-white font-bold shadow-xs'
+              : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100'
+          }`}
+        >
+          <PlusCircle className="w-4 h-4" />
+          <span>Banco de Questões</span>
+        </button>
+
+        <button
           onClick={() => setActiveTab('exams')}
-          className={`px-4 py-2.5 rounded-xl flex items-center space-x-2 transition ${
+          className={`px-4 py-2.5 rounded-xl flex items-center space-x-2 transition shrink-0 ${
             activeTab === 'exams'
               ? 'bg-emerald-850 text-white font-bold shadow-xs'
               : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100'
@@ -771,7 +899,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
 
         <button
           onClick={() => setActiveTab('manuals')}
-          className={`px-4 py-2.5 rounded-xl flex items-center space-x-2 transition ${
+          className={`px-4 py-2.5 rounded-xl flex items-center space-x-2 transition shrink-0 ${
             activeTab === 'manuals'
               ? 'bg-emerald-850 text-white font-bold shadow-xs'
               : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100'
@@ -783,7 +911,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
 
         <button
           onClick={() => setActiveTab('videos')}
-          className={`px-4 py-2.5 rounded-xl flex items-center space-x-2 transition ${
+          className={`px-4 py-2.5 rounded-xl flex items-center space-x-2 transition shrink-0 ${
             activeTab === 'videos'
               ? 'bg-emerald-850 text-white font-bold shadow-xs'
               : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100'
@@ -882,6 +1010,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                       <div className="flex items-center space-x-2 shrink-0 self-start sm:self-auto">
                         <button
                           type="button"
+                          disabled={!canEvaluateStudents}
                           onClick={() => {
                             setEvaluatingStudent(student);
                             setEvalSubject(commonSubjects[0] || teacher.specialties[0]);
@@ -890,10 +1019,10 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                             setEvalComment('');
                             setEvalAction('');
                           }}
-                          className="px-3.5 py-2 bg-emerald-850 hover:bg-emerald-950 text-white rounded-xl text-xs font-bold transition shadow-xs flex items-center space-x-1.5"
+                          className="px-3.5 py-2 bg-emerald-850 hover:bg-emerald-950 disabled:opacity-40 text-white rounded-xl text-xs font-bold transition shadow-xs flex items-center space-x-1.5"
                         >
                           <Star className="w-3.5 h-3.5 text-amber-300" />
-                          <span>Lançar Avaliação</span>
+                          <span>{canEvaluateStudents ? 'Lançar Avaliação' : 'Bloqueado'}</span>
                         </button>
 
                         <button
@@ -1197,7 +1326,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                   onChange={(e) => setContentSubject(e.target.value)}
                   className="w-full text-xs p-3 border border-stone-300 rounded-xl bg-white focus:outline-hidden focus:border-emerald-800 focus:ring-1 focus:ring-emerald-800 font-medium"
                 >
-                  {SUBJECTS.map(s => (
+                  {subjectsList.map(s => (
                     <option key={s} value={s}>{s}</option>
                   ))}
                 </select>
@@ -1243,6 +1372,230 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
 
           </form>
 
+        </div>
+      )}
+
+      {/* ============================================================ */}
+      {/* 1B. BANCO DE QUESTÕES (CRIAR & EDITAR PERGUNTAS PRÓPRIAS) */}
+      {/* ============================================================ */}
+      {activeTab === 'questions' && (
+        <div className="space-y-6">
+          {!canManageQuestions ? (
+            <div className="bg-amber-50 border border-amber-200 rounded-2xl p-6 text-center space-y-2">
+              <Lock className="w-7 h-7 text-amber-700 mx-auto" />
+              <h3 className="font-serif font-bold text-base text-stone-900">Permissão Desactivada</h3>
+              <p className="text-xs text-stone-600">
+                A administração desactivou temporariamente a permissão de criar e editar perguntas para a sua conta.
+              </p>
+            </div>
+          ) : myExams.length === 0 ? (
+            <div className="bg-white p-8 rounded-2xl border border-stone-200 text-center space-y-3">
+              <FileText className="w-8 h-8 text-amber-700 mx-auto" />
+              <h3 className="font-serif font-bold text-base text-stone-900">Crie primeiro um Exame para adicionar questões</h3>
+              <p className="text-xs text-stone-500">
+                Cada questão pertence a um exame oficial criado por si.
+              </p>
+              <button
+                type="button"
+                onClick={() => { setUploadCategory('exam'); setActiveTab('upload_hub'); }}
+                className="px-4 py-2 bg-emerald-850 text-white rounded-xl text-xs font-bold cursor-pointer"
+              >
+                Criar Novo Exame
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <form onSubmit={handleSaveQuestion} className="bg-white p-6 rounded-2xl border border-stone-200 shadow-2xs space-y-4">
+                <div className="flex items-center justify-between border-b border-stone-100 pb-3">
+                  <h3 className="font-serif font-bold text-lg text-stone-900">
+                    {editingQuestionId ? 'Editar Questão' : 'Nova Questão de Exame'}
+                  </h3>
+                  {editingQuestionId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingQuestionId(null);
+                        setQStatement('');
+                        setQTopic('');
+                        setQOptA('');
+                        setQOptB('');
+                        setQOptC('');
+                        setQOptD('');
+                        setQExplanation('');
+                      }}
+                      className="text-xs text-stone-500 hover:text-stone-900 underline cursor-pointer"
+                    >
+                      Cancelar Edição
+                    </button>
+                  )}
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-stone-800">Exame Destino *</label>
+                  <select
+                    value={effectiveQuestionExam?.id || ''}
+                    onChange={(e) => setQExamId(e.target.value)}
+                    className="w-full text-xs p-2.5 border border-stone-300 rounded-xl bg-white"
+                  >
+                    {myExams.map(ex => (
+                      <option key={ex.id} value={ex.id}>
+                        {ex.title} ({ex.subject} · {ex.universityCode})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-stone-800">Tópico *</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Ex: Funções Logarítmicas"
+                      value={qTopic}
+                      onChange={(e) => setQTopic(e.target.value)}
+                      className="w-full text-xs p-2.5 border border-stone-300 rounded-xl"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-stone-800">Dificuldade</label>
+                    <select
+                      value={qDifficulty}
+                      onChange={(e) => setQDifficulty(e.target.value as 'Fácil' | 'Médio' | 'Difícil')}
+                      className="w-full text-xs p-2.5 border border-stone-300 rounded-xl bg-white"
+                    >
+                      <option value="Fácil">Fácil</option>
+                      <option value="Médio">Médio</option>
+                      <option value="Difícil">Difícil</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-stone-800">Enunciado da Questão *</label>
+                  <textarea
+                    rows={3}
+                    required
+                    value={qStatement}
+                    onChange={(e) => setQStatement(e.target.value)}
+                    placeholder="Escreva o enunciado completo da questão..."
+                    className="w-full text-xs p-2.5 border border-stone-300 rounded-xl resize-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <input type="text" required placeholder="Opção A *" value={qOptA} onChange={(e) => setQOptA(e.target.value)} className="text-xs p-2 border border-stone-300 rounded-lg" />
+                  <input type="text" required placeholder="Opção B *" value={qOptB} onChange={(e) => setQOptB(e.target.value)} className="text-xs p-2 border border-stone-300 rounded-lg" />
+                  <input type="text" required placeholder="Opção C *" value={qOptC} onChange={(e) => setQOptC(e.target.value)} className="text-xs p-2 border border-stone-300 rounded-lg" />
+                  <input type="text" required placeholder="Opção D *" value={qOptD} onChange={(e) => setQOptD(e.target.value)} className="text-xs p-2 border border-stone-300 rounded-lg" />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-stone-800">Alternativa Correcta *</label>
+                    <select
+                      value={qCorrect}
+                      onChange={(e) => setQCorrect(e.target.value as 'A' | 'B' | 'C' | 'D')}
+                      className="w-full text-xs p-2.5 border border-stone-300 rounded-xl bg-white font-bold"
+                    >
+                      <option value="A">Alternativa A</option>
+                      <option value="B">Alternativa B</option>
+                      <option value="C">Alternativa C</option>
+                      <option value="D">Alternativa D</option>
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-stone-800">Dica Rápida (Opcional)</label>
+                    <input
+                      type="text"
+                      value={qStudyTip}
+                      onChange={(e) => setQStudyTip(e.target.value)}
+                      placeholder="Ex: Rever regra do produto"
+                      className="w-full text-xs p-2.5 border border-stone-300 rounded-xl"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-stone-800">Resolução / Explicação Comentada</label>
+                  <textarea
+                    rows={2}
+                    value={qExplanation}
+                    onChange={(e) => setQExplanation(e.target.value)}
+                    placeholder="Explique passo a passo por que a opção está correcta..."
+                    className="w-full text-xs p-2.5 border border-stone-300 rounded-xl resize-none"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full py-2.5 bg-emerald-850 hover:bg-emerald-950 text-white rounded-xl text-xs font-bold cursor-pointer"
+                >
+                  {editingQuestionId ? 'Guardar Alterações da Questão' : 'Adicionar Questão ao Exame'}
+                </button>
+              </form>
+
+              <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-2xs space-y-4">
+                <div className="flex items-center justify-between border-b border-stone-100 pb-3">
+                  <h3 className="font-serif font-bold text-lg text-stone-900">
+                    Questões em "{effectiveQuestionExam?.title}" ({effectiveQuestionExam?.questions.length || 0})
+                  </h3>
+                </div>
+
+                {!effectiveQuestionExam || effectiveQuestionExam.questions.length === 0 ? (
+                  <div className="text-center py-8 text-xs text-stone-500">
+                    Nenhuma questão interactiva registada neste exame ainda.
+                  </div>
+                ) : (
+                  <div className="space-y-3 max-h-[520px] overflow-y-auto pr-1">
+                    {effectiveQuestionExam.questions.map((q, idx) => (
+                      <div key={q.id} className="p-3.5 rounded-xl border border-stone-200 bg-stone-50/70 space-y-2 text-xs">
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold text-emerald-900">
+                            Q{idx + 1} · {q.topic} ({q.difficulty})
+                          </span>
+                          <div className="flex items-center space-x-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingQuestionId(q.id);
+                                setQTopic(q.topic);
+                                setQDifficulty(q.difficulty);
+                                setQStatement(q.statement);
+                                setQOptA(q.options.find(o => o.key === 'A')?.text || '');
+                                setQOptB(q.options.find(o => o.key === 'B')?.text || '');
+                                setQOptC(q.options.find(o => o.key === 'C')?.text || '');
+                                setQOptD(q.options.find(o => o.key === 'D')?.text || '');
+                                setQCorrect(q.correctOption);
+                                setQExplanation(q.explanation?.summary || '');
+                                setQStudyTip(q.explanation?.keyFormulaOrConcept || '');
+                              }}
+                              className="p-1 text-stone-600 hover:text-emerald-800 cursor-pointer"
+                              title="Editar questão"
+                            >
+                              <Edit className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteQuestion(effectiveQuestionExam, q.id)}
+                              className="p-1 text-stone-500 hover:text-rose-700 cursor-pointer"
+                              title="Remover questão"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                        <p className="text-stone-800 font-medium">{q.statement}</p>
+                        <div className="text-[11px] text-emerald-800 font-mono">
+                          Correcta: {q.correctOption}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

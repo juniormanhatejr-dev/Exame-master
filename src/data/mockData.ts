@@ -14,7 +14,8 @@ import {
   AcademicContactMessage,
   ClassGroup,
   StudyPlan,
-  AuditLogEntry
+  AuditLogEntry,
+  SubjectDefinition
 } from '../types';
 
 export const initialStudentProfile: StudentProfile = {
@@ -74,7 +75,7 @@ export const initialTeacherProfile: TeacherProfile = {
   academicBio: 'Doutorado em Ensino de Ciências Exatas, com mais de 16 anos na elaboração, revisão e resolução das matrizes de exames de admissão da UEM e UP.',
   nuitOrStaffId: '104882910',
   status: 'ACTIVE',
-  invitedBy: 'admin@examemaster.co.mz',
+  invitedBy: 'juniormanhate2@gmail.com',
   invitedAt: '15/01/2026',
   activatedAt: '16/01/2026'
 };
@@ -91,7 +92,7 @@ export const secondTeacherProfile: TeacherProfile = {
   academicBio: 'Especialista em Química Orgânica e Termodinâmica pela UP com 12 anos de assessoria a provas nacionais.',
   nuitOrStaffId: '209384812',
   status: 'ACTIVE',
-  invitedBy: 'admin@examemaster.co.mz',
+  invitedBy: 'juniormanhate2@gmail.com',
   invitedAt: '20/01/2026',
   activatedAt: '21/01/2026'
 };
@@ -108,7 +109,7 @@ export const thirdTeacherProfile: TeacherProfile = {
   academicBio: 'Especialista em Sintaxe e Interpretação Textual para provas de ingresso universitário em Moçambique.',
   nuitOrStaffId: '304918274',
   status: 'ACTIVE',
-  invitedBy: 'admin@examemaster.co.mz',
+  invitedBy: 'juniormanhate2@gmail.com',
   invitedAt: '02/02/2026',
   activatedAt: '03/02/2026'
 };
@@ -122,11 +123,12 @@ export const INITIAL_TEACHER_INVITATIONS: TeacherInvitation[] = [
     specialties: ['Português', 'História'],
     token: 'MZ-PROF-LANGA-8821',
     status: 'INVITED',
-    invitedByAdminEmail: 'admin@examemaster.co.mz',
-    invitedByAdminName: 'Eng. Rogério Nhantumbo',
+    invitedByAdminEmail: 'juniormanhate2@gmail.com',
+    invitedByAdminName: 'Administrador Central · Exame Master',
     createdAt: '08/11/2026 às 14:30',
-    expiresAt: '15/11/2026 às 23:59',
-    inviteLink: 'https://examemaster.mz/convite?token=MZ-PROF-LANGA-8821'
+    expiresAt: '31/12/2027 às 23:59',
+    expiresAtIso: '2027-12-31T23:59:59.000Z',
+    inviteLink: 'https://examemaster.mz/?invite_token=MZ-PROF-LANGA-8821'
   },
   {
     id: 'inv-dra-esperanca-chissico',
@@ -136,19 +138,20 @@ export const INITIAL_TEACHER_INVITATIONS: TeacherInvitation[] = [
     specialties: ['Biologia', 'Química'],
     token: 'MZ-PROF-LURIO-4319',
     status: 'INVITED',
-    invitedByAdminEmail: 'admin@examemaster.co.mz',
-    invitedByAdminName: 'Eng. Rogério Nhantumbo',
+    invitedByAdminEmail: 'juniormanhate2@gmail.com',
+    invitedByAdminName: 'Administrador Central · Exame Master',
     createdAt: '07/11/2026 às 10:15',
-    expiresAt: '14/11/2026 às 23:59',
-    inviteLink: 'https://examemaster.mz/convite?token=MZ-PROF-LURIO-4319'
+    expiresAt: '31/12/2027 às 23:59',
+    expiresAtIso: '2027-12-31T23:59:59.000Z',
+    inviteLink: 'https://examemaster.mz/?invite_token=MZ-PROF-LURIO-4319'
   }
 ];
 
 export const initialAdminProfile: AdminProfile = {
   role: 'admin',
-  id: 'adm-rogerio-nhantumbo',
-  name: 'Eng. Rogério Nhantumbo',
-  email: 'admin@examemaster.co.mz',
+  id: 'adm-central-exame-master',
+  name: 'Administrador Central',
+  email: 'juniormanhate2@gmail.com',
   phone: '+258 84 000 1122',
   title: 'Administrador do Sistema & Coordenação Pedagógica',
   permissions: ['ALL_PERMISSIONS', 'MANAGE_USERS', 'MANAGE_UNIVERSITIES', 'MANAGE_EXAMS', 'AUDIT_LOGS']
@@ -163,7 +166,6 @@ export const initialVisitorProfile: VisitorProfile = {
 };
 
 export const INITIAL_REGISTERED_ACCOUNTS: UserAccount[] = [
-  initialAdminProfile,
   initialTeacherProfile,
   secondTeacherProfile,
   thirdTeacherProfile,
@@ -367,8 +369,8 @@ export const INITIAL_AUDIT_LOGS: AuditLogEntry[] = [
     id: 'log-1', 
     timestamp: 'Hoje às 08:30', 
     action: 'HOMOLOGAÇÃO_DOCENTE', 
-    userEmail: 'admin@examemaster.co.mz', 
-    adminResponsible: 'admin@examemaster.co.mz',
+    userEmail: 'juniormanhate2@gmail.com', 
+    adminResponsible: 'juniormanhate2@gmail.com',
     affectedUserEmail: 'a.mabjaia@uem.mz',
     operationType: 'ATIVAR_DOCENTE',
     previousStatus: 'PENDING',
@@ -380,21 +382,21 @@ export const INITIAL_AUDIT_LOGS: AuditLogEntry[] = [
     id: 'log-2', 
     timestamp: 'Hoje às 09:15', 
     action: 'EMISSÃO_CONVITE_DOCENTE', 
-    userEmail: 'admin@examemaster.co.mz', 
-    adminResponsible: 'admin@examemaster.co.mz',
+    userEmail: 'juniormanhate2@gmail.com', 
+    adminResponsible: 'juniormanhate2@gmail.com',
     affectedUserEmail: 'dr.patricio.langa@uem.mz',
     operationType: 'ENVIAR_CONVITE',
     previousStatus: 'NENHUM',
     newStatus: 'INVITED',
-    details: 'Token seguro MZ-PROF-LANGA-8821 gerado e convite despachado por e-mail institucional', 
+    details: 'Token seguro MZ-PROF-LANGA-8821 gerado para convite institucional', 
     status: 'SUCESSO' 
   },
   { 
     id: 'log-3', 
     timestamp: 'Hoje às 10:45', 
     action: 'BACKUP_SISTEMA', 
-    userEmail: 'admin@examemaster.co.mz', 
-    adminResponsible: 'admin@examemaster.co.mz',
+    userEmail: 'juniormanhate2@gmail.com', 
+    adminResponsible: 'juniormanhate2@gmail.com',
     details: 'Snapshot de dados acadêmicos, contas de utilizadores e tokens de convite sincronizado com sucesso', 
     status: 'SUCESSO' 
   },
@@ -417,6 +419,17 @@ export const SUBJECTS = [
   'História',
   'Geografia',
   'Filosofia'
+];
+
+export const INITIAL_SUBJECT_DEFINITIONS: SubjectDefinition[] = [
+  { id: 'sub-mat', name: 'Matemática', area: 'Ciências Exactas', active: true },
+  { id: 'sub-fis', name: 'Física', area: 'Ciências Exactas', active: true },
+  { id: 'sub-por', name: 'Português', area: 'Ciências Humanas e Linguagens', active: true },
+  { id: 'sub-qui', name: 'Química', area: 'Ciências Naturais', active: true },
+  { id: 'sub-bio', name: 'Biologia', area: 'Ciências Naturais e Saúde', active: true },
+  { id: 'sub-his', name: 'História', area: 'Ciências Sociais', active: true },
+  { id: 'sub-geo', name: 'Geografia', area: 'Ciências Sociais', active: true },
+  { id: 'sub-fil', name: 'Filosofia', area: 'Humanidades', active: true },
 ];
 
 export const EXAMS_LIST: Exam[] = [

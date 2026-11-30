@@ -1,53 +1,42 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  UserRole, 
-  StudentProfile, 
-  TeacherProfile, 
+import {
+  UserRole,
+  StudentProfile,
   TeacherInvitation,
-  AdminProfile, 
-  VisitorProfile, 
   UserAccount,
-  AuditLogEntry
 } from '../types';
-import { 
-  UNIVERSITIES, 
-  SUBJECTS, 
-  MOZ_PROVINCES, 
-  INITIAL_REGISTERED_ACCOUNTS, 
+import {
+  UNIVERSITIES,
+  SUBJECTS,
+  MOZ_PROVINCES,
   INITIAL_TEACHER_INVITATIONS,
-  initialAdminProfile, 
-  initialVisitorProfile 
+  initialAdminProfile,
 } from '../data/mockData';
-import { 
-  GraduationCap, 
-  BookOpen, 
-  ShieldCheck, 
-  CheckCircle2, 
-  ArrowRight, 
-  UserCheck, 
-  X, 
-  Users, 
-  UserPlus, 
-  Lock, 
-  Award,
-  Eye,
-  Compass,
+import {
+  GraduationCap,
+  ShieldCheck,
+  CheckCircle2,
+  ArrowRight,
+  X,
+  UserPlus,
+  Lock,
   KeyRound,
-  Check,
   AlertCircle,
-  Building,
   Mail,
-  Phone,
   LogOut,
-  Cloud
+  Cloud,
+  LogIn,
+  RefreshCw,
 } from 'lucide-react';
 import { useFirebase } from '../contexts/FirebaseContext';
 import {
   acceptTeacherInvitationAtomically,
   fetchInvitedTeacherTokensForEmail,
   logAuditEventToCloud,
-  syncStudentProfileToCloud,
 } from '../services/firestoreSync';
+import { AUTHORIZED_ADMIN_EMAIL, isInvitationExpired } from '../services/rbac';
+
+export type AuthModalMode = 'login' | 'register' | 'accept_invite' | 'admin';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -55,123 +44,129 @@ interface AuthModalProps {
   currentUser: UserAccount;
   onLogin: (account: UserAccount) => void;
   initialRole?: UserRole;
+  initialMode?: AuthModalMode;
   initialInviteToken?: string;
+  invitations?: TeacherInvitation[];
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({
   isOpen,
   onClose,
-  currentUser,
   onLogin,
-  initialRole = 'student',
-  initialInviteToken
+  initialMode = 'login',
+  initialInviteToken,
+  invitations: externalInvitations,
 }) => {
   const {
     firebaseUser,
     cloudAccount,
     isLoggingIn,
     authError,
+    pendingVerificationEmail,
+    adminConfigured,
+    adminLockSeconds,
+    refreshAdminAuthStatus,
+    loginAdminPortal,
+    bootstrapAdminPortal,
+    registerStudentWithEmail,
+    signInWithEmail,
+    authenticateTeacherForInvite,
+    sendPasswordReset,
+    resendVerificationEmail,
+    checkEmailVerificationAndResolve,
     signInWithGoogle,
     signOutFirebase,
     refreshCloudProfile,
     clearAuthError,
   } = useFirebase();
-  const [mode, setMode] = useState<'register' | 'accept_invite' | 'switch'>('register');
+
+  const [mode, setMode] = useState<AuthModalMode>(initialMode);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [infoMsg, setInfoMsg] = useState<string | null>(null);
   const [isValidatingCloudToken, setIsValidatingCloudToken] = useState(false);
   const [isSubmittingCloud, setIsSubmittingCloud] = useState(false);
 
-  // List of all registered accounts (synced with localStorage)
-  const [allAccounts, setAllAccounts] = useState<UserAccount[]>(() => {
-    try {
-      const saved = localStorage.getItem('em_all_registered_accounts');
-      return saved ? JSON.parse(saved) : INITIAL_REGISTERED_ACCOUNTS;
-    } catch {
-      return INITIAL_REGISTERED_ACCOUNTS;
-    }
-  });
+  // Login & Password Reset state
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [showResetBox, setShowResetBox] = useState(false);
+  const [resetEmail, setResetEmail] = useState('');
 
-  // Invitations (synced with localStorage)
-  const [invitations, setInvitations] = useState<TeacherInvitation[]>(() => {
-    try {
-      const saved = localStorage.getItem('em_teacher_invitations');
-      return saved ? JSON.parse(saved) : INITIAL_TEACHER_INVITATIONS;
-    } catch {
-      return INITIAL_TEACHER_INVITATIONS;
-    }
-  });
-
-  // Form error & success
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  // -----------------------------------------------------------------
-  // 1. PUBLIC REGISTRATION: STUDENT EXCLUSIVE
-  // -----------------------------------------------------------------
+  // Public Student Registration state (role always forced to 'student')
   const [studentName, setStudentName] = useState('');
   const [studentEmail, setStudentEmail] = useState('');
+  const [studentPassword, setStudentPassword] = useState('');
+  const [studentConfirmPassword, setStudentConfirmPassword] = useState('');
   const [studentPhone, setStudentPhone] = useState('+258 ');
   const [studentUniversity, setStudentUniversity] = useState(UNIVERSITIES[0].name);
   const [studentCourse, setStudentCourse] = useState('Engenharia Informática');
   const [studentYear, setStudentYear] = useState<number>(2025);
   const [studentCutoffScore, setStudentCutoffScore] = useState<number>(14.5);
-  const [studentSchool, setStudentSchool] = useState('Escola Secundária Josina Machel');
   const [studentProvince, setStudentProvince] = useState(MOZ_PROVINCES[0]);
   const [studentSubjects, setStudentSubjects] = useState<string[]>(['Matemática']);
-  const [studentPassword, setStudentPassword] = useState('');
-  const [studentConfirmPassword, setStudentConfirmPassword] = useState('');
 
-  // -----------------------------------------------------------------
-  // 2. TEACHER INVITATION ACTIVATION (SECTION 2)
-  // -----------------------------------------------------------------
+  // Teacher Invitation Activation state
   const [inviteTokenInput, setInviteTokenInput] = useState('');
   const [validatedInvite, setValidatedInvite] = useState<TeacherInvitation | null>(null);
   const [inviteTokenError, setInviteTokenError] = useState<string | null>(null);
-
-  // Fields filled upon valid invitation
   const [activeTeacherName, setActiveTeacherName] = useState('');
   const [activeTeacherPhone, setActiveTeacherPhone] = useState('+258 ');
   const [activeTeacherStaffId, setActiveTeacherStaffId] = useState('');
   const [activeTeacherPassword, setActiveTeacherPassword] = useState('');
   const [activeTeacherConfirmPassword, setActiveTeacherConfirmPassword] = useState('');
+  const [teacherAwaitingVerification, setTeacherAwaitingVerification] = useState(false);
 
-  // Auto-switch to invite mode if token passed in props or URL
+  // Admin Portal Login / Bootstrap state
+  const [adminEmail, setAdminEmail] = useState('');
+  const [adminPassword, setAdminPassword] = useState('');
+  const [adminBootstrapConfirm, setAdminBootstrapConfirm] = useState('');
+  const [needsBootstrap, setNeedsBootstrap] = useState(false);
+
   useEffect(() => {
+    if (!isOpen) return;
+    setErrorMsg(null);
+    setInfoMsg(null);
+    clearAuthError();
     if (initialInviteToken && initialInviteToken.trim()) {
       setMode('accept_invite');
       setInviteTokenInput(initialInviteToken.trim());
       void validateToken(initialInviteToken.trim());
+    } else {
+      setMode(initialMode);
     }
-  }, [initialInviteToken, isOpen]);
+    if (initialMode === 'admin') {
+      void refreshAdminAuthStatus();
+    }
+  }, [isOpen, initialMode, initialInviteToken]);
 
-  // Pre-fill Google account email/name when authenticated
   useEffect(() => {
-    if (firebaseUser) {
-      if (firebaseUser.displayName && !studentName) {
-        setStudentName(firebaseUser.displayName);
-      }
-      if (firebaseUser.email && !studentEmail) {
-        setStudentEmail(firebaseUser.email);
+    if (mode === 'admin') {
+      void refreshAdminAuthStatus();
+      if (adminConfigured === false) {
+        setNeedsBootstrap(true);
       }
     }
-  }, [firebaseUser, isOpen]);
+  }, [mode, adminConfigured, refreshAdminAuthStatus]);
 
   if (!isOpen) return null;
 
-  const saveAccountToList = (acc: UserAccount) => {
-    setAllAccounts(prev => {
-      const updated = [acc, ...prev.filter(a => a.id !== acc.id && a.email !== acc.email)];
-      try {
-        localStorage.setItem('em_all_registered_accounts', JSON.stringify(updated));
-      } catch (e) {
-        console.error(e);
-      }
-      return updated;
-    });
+  const getAvailableInvitations = (): TeacherInvitation[] => {
+    if (externalInvitations && externalInvitations.length > 0) {
+      return externalInvitations;
+    }
+    try {
+      const saved = localStorage.getItem('em_teacher_invitations');
+      if (saved) return JSON.parse(saved);
+    } catch {
+      // ignore
+    }
+    return INITIAL_TEACHER_INVITATIONS;
   };
 
   const toggleStudentSubject = (sub: string) => {
     if (studentSubjects.includes(sub)) {
       if (studentSubjects.length > 1) {
-        setStudentSubjects(studentSubjects.filter(s => s !== sub));
+        setStudentSubjects(studentSubjects.filter((s) => s !== sub));
       }
     } else {
       setStudentSubjects([...studentSubjects, sub]);
@@ -179,69 +174,134 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   };
 
   // -----------------------------------------------------------------
-  // SUBMIT PUBLIC STUDENT REGISTRATION
+  // 1. SIGN IN (ALUNOS E PROFESSORES ACTIVOS)
+  // -----------------------------------------------------------------
+  const handleLoginSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    setInfoMsg(null);
+
+    const cleanEmail = loginEmail.trim().toLowerCase();
+    if (!cleanEmail || !loginPassword) {
+      setErrorMsg('Introduza o seu e-mail e palavra-passe.');
+      return;
+    }
+
+    if (cleanEmail === AUTHORIZED_ADMIN_EMAIL) {
+      setErrorMsg(
+        'Esta conta pertence à administração central. Clique em "Acesso administrativo" no rodapé para entrar.'
+      );
+      return;
+    }
+
+    const result = await signInWithEmail(cleanEmail, loginPassword);
+    if (result.needsEmailVerification) {
+      setErrorMsg(
+        result.error ||
+          'A sua conta ainda aguarda confirmação de e-mail. Verifique a sua caixa de entrada.'
+      );
+      return;
+    }
+    if (result.error || !result.account) {
+      setErrorMsg(result.error || 'Falha na autenticação.');
+      return;
+    }
+
+    onLogin(result.account);
+    onClose();
+  };
+
+  const handlePasswordResetSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    setInfoMsg(null);
+    const res = await sendPasswordReset(resetEmail || loginEmail);
+    if (res.ok) {
+      setInfoMsg(res.message);
+      setShowResetBox(false);
+    } else {
+      setErrorMsg(res.message);
+    }
+  };
+
+  // -----------------------------------------------------------------
+  // 2. PUBLIC STUDENT REGISTRATION (EXCLUSIVELY ALUNO)
   // -----------------------------------------------------------------
   const handleStudentSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    setInfoMsg(null);
 
-    if (!studentName.trim() || (!firebaseUser && !studentEmail.trim()) || !studentCourse.trim()) {
-      setErrorMsg('Por favor preencha o Nome, E-mail e Curso Pretendido.');
+    const cleanName = studentName.trim();
+    const cleanEmail = studentEmail.trim().toLowerCase();
+
+    if (cleanName.length < 3) {
+      setErrorMsg('Introduza o seu nome completo (mínimo 3 caracteres).');
       return;
     }
-
-    if (!firebaseUser && studentPassword && studentConfirmPassword && studentPassword !== studentConfirmPassword) {
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      setErrorMsg('Introduza um endereço de e-mail válido.');
+      return;
+    }
+    if (cleanEmail === AUTHORIZED_ADMIN_EMAIL) {
+      setErrorMsg('Este endereço está reservado à administração e não pode ser registado publicamente.');
+      return;
+    }
+    if (studentPassword.length < 6) {
+      setErrorMsg('A senha deve ter pelo menos 6 caracteres.');
+      return;
+    }
+    if (studentPassword !== studentConfirmPassword) {
       setErrorMsg('As palavras-passe introduzidas não coincidem.');
       return;
     }
 
-    const effectiveId = firebaseUser ? firebaseUser.uid : `std-${Date.now()}`;
-    const effectiveEmail = firebaseUser?.email
-      ? firebaseUser.email.toLowerCase()
-      : studentEmail.trim().toLowerCase();
-
-    // Regra: Registo público SEMPRE student
-    const newStudent: StudentProfile = {
+    // Role is ALWAYS locked to 'student'
+    const draft: Partial<StudentProfile> = {
       role: 'student',
-      id: effectiveId,
-      name: studentName.trim(),
-      email: effectiveEmail,
+      name: cleanName,
+      email: cleanEmail,
       phone: studentPhone.trim(),
       targetUniversity: studentUniversity,
-      targetCourse: studentCourse.trim(),
+      targetCourse: studentCourse.trim() || 'Ensino Superior',
       targetYear: Number(studentYear) || 2025,
-      targetCutoffScore: Number(studentCutoffScore) || 14.0,
-      secondarySchool: studentSchool.trim(),
+      targetCutoffScore: Number(studentCutoffScore) || 14.5,
       province: studentProvince,
-      enrolledSubjects: studentSubjects.length > 0 ? studentSubjects : ['Matemática']
+      enrolledSubjects: studentSubjects.length > 0 ? studentSubjects : ['Matemática'],
     };
 
-    if (firebaseUser) {
-      try {
-        setIsSubmittingCloud(true);
-        await syncStudentProfileToCloud(newStudent);
-        await refreshCloudProfile();
-      } catch (err) {
-        console.error('Erro ao gravar perfil de estudante no Firestore:', err);
-        setErrorMsg('Erro ao guardar perfil na nuvem. Verifique a sua ligação e tente novamente.');
-        setIsSubmittingCloud(false);
-        return;
-      } finally {
-        setIsSubmittingCloud(false);
-      }
+    const result = await registerStudentWithEmail({
+      name: cleanName,
+      email: cleanEmail,
+      password: studentPassword,
+      studentDraft: draft,
+    });
+
+    if (result.error) {
+      setErrorMsg(result.error);
+      return;
     }
 
-    saveAccountToList(newStudent);
-    onLogin(newStudent);
-    onClose();
+    if (result.needsEmailVerification) {
+      setInfoMsg(
+        `Conta de aluno criada para ${cleanEmail}. Enviámos um link de confirmação para o seu e-mail.`
+      );
+      return;
+    }
+
+    if (result.account) {
+      onLogin(result.account);
+      onClose();
+    }
   };
 
   // -----------------------------------------------------------------
-  // VALIDATE TEACHER INVITATION TOKEN
+  // 3. TEACHER INVITATION VALIDATION & ACTIVATION
   // -----------------------------------------------------------------
   const validateToken = async (tokenToTest: string) => {
     setInviteTokenError(null);
     setValidatedInvite(null);
+    setTeacherAwaitingVerification(false);
 
     const clean = tokenToTest.trim().toUpperCase();
     if (!clean) {
@@ -249,14 +309,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       return;
     }
 
-    // Fetch fresh invitations from localStorage + Firestore (if signed in)
-    let currentInvites = invitations;
-    try {
-      const saved = localStorage.getItem('em_teacher_invitations');
-      if (saved) currentInvites = JSON.parse(saved);
-    } catch (e) {
-      console.error(e);
-    }
+    let currentInvites = getAvailableInvitations();
 
     if (firebaseUser?.email) {
       try {
@@ -276,19 +329,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       }
     }
 
-    const matched = currentInvites.find(i => i.token.trim().toUpperCase() === clean);
+    const matched = currentInvites.find((i) => i.token.trim().toUpperCase() === clean);
 
     if (!matched) {
       setInviteTokenError(
         firebaseUser
-          ? 'Token de convite não encontrado para o e-mail Google autenticado. Verifique o código ou contacte o administrador.'
-          : 'Token de convite não encontrado localmente. Se recebeu um convite oficial na nuvem, inicie sessão com Google primeiro.'
+          ? 'Token de convite não encontrado para o e-mail autenticado. Verifique o código ou solicite novo convite ao administrador.'
+          : 'Token de convite não encontrado. Se o convite foi emitido na nuvem Firebase, autentique-se primeiro ou confirme o código com o administrador.'
       );
       return;
     }
 
     if (matched.status === 'USED') {
-      setInviteTokenError(`Este convite já foi utilizado anteriormente em ${matched.usedAt || 'data anterior'}. Tokens de professor são de utilização única.`);
+      setInviteTokenError(
+        `Este convite já foi utilizado anteriormente${matched.usedAt ? ` em ${matched.usedAt}` : ''}. Convites docentes são de utilização única.`
+      );
       return;
     }
 
@@ -297,697 +352,625 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       return;
     }
 
-    // Valid invitation!
+    if (isInvitationExpired(matched)) {
+      setInviteTokenError(
+        `Este convite expirou em ${matched.expiresAt}. Solicite ao administrador o reenvio do convite.`
+      );
+      return;
+    }
+
     setValidatedInvite(matched);
     if (matched.fullName) {
       setActiveTeacherName(matched.fullName);
     }
   };
 
-  // -----------------------------------------------------------------
-  // SUBMIT TEACHER ACTIVATION WITH VALIDATED INVITATION
-  // -----------------------------------------------------------------
+  const completeAtomicTeacherActivation = async (
+    userForActivation: NonNullable<typeof firebaseUser>,
+    invite: TeacherInvitation
+  ) => {
+    const signedEmail = (userForActivation.email || '').trim().toLowerCase();
+    if (signedEmail !== invite.email.trim().toLowerCase()) {
+      setErrorMsg(
+        `Este convite pertence exclusivamente a ${invite.email}, mas a sessão actual está autenticada como ${userForActivation.email}.`
+      );
+      return;
+    }
+
+    if (!userForActivation.emailVerified) {
+      setTeacherAwaitingVerification(true);
+      setInfoMsg(
+        `Enviámos um link de verificação para ${invite.email}. Confirme o e-mail e clique em "Concluir Ativação".`
+      );
+      return;
+    }
+
+    try {
+      setIsSubmittingCloud(true);
+      const activatedTeacher = await acceptTeacherInvitationAtomically({
+        firebaseUser: userForActivation,
+        invitation: invite,
+        teacherName: activeTeacherName.trim() || invite.fullName || 'Docente Exame Master',
+        phone: activeTeacherPhone.trim(),
+        staffId: activeTeacherStaffId.trim() || undefined,
+      });
+
+      const nowFormatted =
+        'Hoje às ' +
+        new Date().toLocaleTimeString('pt-MZ', { hour: '2-digit', minute: '2-digit' });
+
+      await logAuditEventToCloud(
+        {
+          id: `log-${Date.now()}`,
+          timestamp: nowFormatted,
+          action: 'ATIVAÇÃO_CONTA_DOCENTE',
+          userEmail: invite.email,
+          adminResponsible: invite.invitedByAdminEmail,
+          affectedUserEmail: invite.email,
+          operationType: 'ATIVAR_DOCENTE_POR_CONVITE',
+          previousStatus: 'INVITED',
+          newStatus: 'ACTIVE',
+          details: `Docente ${activatedTeacher.name} (${invite.email}) activou o token único ${invite.token}.`,
+          status: 'SUCESSO',
+        },
+        userForActivation.uid
+      );
+
+      // Update local mirror
+      try {
+        const updatedInvites = getAvailableInvitations().map((item) =>
+          item.id === invite.id ? { ...item, status: 'USED' as const, usedAt: nowFormatted } : item
+        );
+        localStorage.setItem('em_teacher_invitations', JSON.stringify(updatedInvites));
+      } catch {
+        // ignore storage failures
+      }
+
+      await refreshCloudProfile();
+      onLogin(activatedTeacher);
+      onClose();
+    } catch (err) {
+      console.error('Erro na ativação docente:', err);
+      setErrorMsg(
+        'Não foi possível activar o convite no Firebase. Confirme se o convite ainda está válido e associado ao seu e-mail.'
+      );
+    } finally {
+      setIsSubmittingCloud(false);
+    }
+  };
+
   const handleTeacherActivationSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    setInfoMsg(null);
 
     if (!validatedInvite) {
-      setErrorMsg('Por favor valide o token de convite antes de continuar.');
+      setErrorMsg('Valide primeiro o token de convite.');
+      return;
+    }
+    if (isInvitationExpired(validatedInvite) || validatedInvite.status !== 'INVITED') {
+      setErrorMsg('Este convite já expirou ou já não se encontra activo.');
+      return;
+    }
+    if (activeTeacherName.trim().length < 3) {
+      setErrorMsg('Introduza o seu nome completo.');
       return;
     }
 
-    if (!activeTeacherName.trim()) {
-      setErrorMsg('Por favor introduza o seu Nome Completo.');
+    // If user is already signed in with the matching email
+    if (
+      firebaseUser &&
+      (firebaseUser.email || '').trim().toLowerCase() === validatedInvite.email.trim().toLowerCase()
+    ) {
+      await completeAtomicTeacherActivation(firebaseUser, validatedInvite);
       return;
     }
 
-    if (!firebaseUser && activeTeacherPassword && activeTeacherConfirmPassword && activeTeacherPassword !== activeTeacherConfirmPassword) {
+    if (activeTeacherPassword.length < 6) {
+      setErrorMsg('Defina uma palavra-passe com pelo menos 6 caracteres para a sua conta docente.');
+      return;
+    }
+    if (activeTeacherPassword !== activeTeacherConfirmPassword) {
       setErrorMsg('As palavras-passe introduzidas não coincidem.');
       return;
     }
 
-    const now = new Date();
-    const formattedDate = now.toLocaleDateString('pt-MZ');
-    const formattedNow = 'Hoje às ' + now.toLocaleTimeString('pt-MZ', { hour: '2-digit', minute: '2-digit' });
-
-    if (firebaseUser) {
-      const signedEmail = (firebaseUser.email || '').trim().toLowerCase();
-      if (signedEmail !== validatedInvite.email.trim().toLowerCase()) {
-        setErrorMsg(
-          `Este convite pertence ao e-mail ${validatedInvite.email}, mas está autenticado como ${firebaseUser.email}. Inicie sessão com a conta Google correspondente.`
-        );
-        return;
-      }
-
-      try {
-        setIsSubmittingCloud(true);
-        const activatedTeacher = await acceptTeacherInvitationAtomically({
-          firebaseUser,
-          invitation: validatedInvite,
-          teacherName: activeTeacherName.trim(),
-          phone: activeTeacherPhone.trim(),
-          staffId: activeTeacherStaffId.trim() || undefined,
-        });
-
-        await logAuditEventToCloud(
-          {
-            id: `log-${Date.now()}`,
-            timestamp: formattedNow,
-            action: 'ATIVAÇÃO_CONTA_DOCENTE',
-            userEmail: validatedInvite.email,
-            adminResponsible: validatedInvite.invitedByAdminEmail,
-            affectedUserEmail: validatedInvite.email,
-            operationType: 'ATIVAR_DOCENTE_POR_CONVITE',
-            previousStatus: 'INVITED',
-            newStatus: 'ACTIVE',
-            details: `Docente ${activeTeacherName} (${validatedInvite.email}) ativou atomicamente o token ${validatedInvite.token} no Firebase.`,
-            status: 'SUCESSO',
-          },
-          firebaseUser.uid
-        );
-
-        await refreshCloudProfile();
-        saveAccountToList(activatedTeacher);
-        onLogin(activatedTeacher);
-        onClose();
-        return;
-      } catch (err) {
-        console.error('Erro na ativação docente Firebase:', err);
-        setErrorMsg('Não foi possível concluir a ativação no Firebase. Confirme que o convite ainda está válido para este e-mail.');
-        return;
-      } finally {
-        setIsSubmittingCloud(false);
-      }
-    }
-
-    // Fallback local (modo demonstração sem sessão Google)
-    const newTeacher: TeacherProfile = {
-      role: 'teacher',
-      id: `tch-${Date.now()}`,
+    const authResult = await authenticateTeacherForInvite({
       name: activeTeacherName.trim(),
-      email: validatedInvite.email.toLowerCase(),
-      phone: activeTeacherPhone.trim(),
-      institution: validatedInvite.institution,
-      titleOrRank: 'Docente Convidado e Homologado',
-      specialties: validatedInvite.specialties,
-      nuitOrStaffId: activeTeacherStaffId.trim() || undefined,
-      status: 'ACTIVE',
-      invitedBy: validatedInvite.invitedByAdminEmail,
-      invitedAt: validatedInvite.createdAt,
-      activatedAt: formattedDate
-    };
-
-    let currentInvites = invitations;
-    try {
-      const saved = localStorage.getItem('em_teacher_invitations');
-      if (saved) currentInvites = JSON.parse(saved);
-    } catch {}
-
-    const updatedInvites = currentInvites.map(inv => {
-      if (inv.id === validatedInvite.id) {
-        return {
-          ...inv,
-          status: 'USED' as const,
-          usedAt: formattedNow
-        };
-      }
-      return inv;
+      email: validatedInvite.email,
+      password: activeTeacherPassword,
     });
 
-    setInvitations(updatedInvites);
-    try {
-      localStorage.setItem('em_teacher_invitations', JSON.stringify(updatedInvites));
-    } catch (e) {
-      console.error(e);
+    if (authResult.error || !authResult.firebaseUser) {
+      setErrorMsg(authResult.error || 'Não foi possível autenticar a conta do docente.');
+      return;
     }
 
-    const auditEntry: AuditLogEntry = {
-      id: `log-${Date.now()}`,
-      timestamp: formattedNow,
-      action: 'ATIVAÇÃO_CONTA_DOCENTE',
-      userEmail: validatedInvite.email,
-      adminResponsible: validatedInvite.invitedByAdminEmail,
-      affectedUserEmail: validatedInvite.email,
-      operationType: 'ATIVAR_DOCENTE_POR_CONVITE',
-      previousStatus: 'INVITED',
-      newStatus: 'ACTIVE',
-      details: `Docente ${activeTeacherName} (${validatedInvite.email}) ativou com sucesso o token único ${validatedInvite.token}. Acesso liberado ao Painel do Professor.`,
-      status: 'SUCESSO'
-    };
-
-    try {
-      const savedLogs = localStorage.getItem('em_system_audit_logs');
-      const parsedLogs: AuditLogEntry[] = savedLogs ? JSON.parse(savedLogs) : [];
-      localStorage.setItem('em_system_audit_logs', JSON.stringify([auditEntry, ...parsedLogs]));
-    } catch (e) {
-      console.error(e);
+    if (authResult.needsEmailVerification) {
+      setTeacherAwaitingVerification(true);
+      setInfoMsg(
+        `Credencial criada! Enviámos um e-mail de verificação para ${validatedInvite.email}. Confirme-o e clique em "Já confirmei o e-mail".`
+      );
+      return;
     }
 
-    saveAccountToList(newTeacher);
-    onLogin(newTeacher);
+    await completeAtomicTeacherActivation(authResult.firebaseUser, validatedInvite);
+  };
+
+  // -----------------------------------------------------------------
+  // 4. EXCLUSIVE ADMIN PORTAL AUTHENTICATION
+  // -----------------------------------------------------------------
+  const handleAdminLoginSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    setInfoMsg(null);
+
+    const cleanEmail = adminEmail.trim().toLowerCase();
+    if (cleanEmail !== AUTHORIZED_ADMIN_EMAIL) {
+      setErrorMsg('Acesso administrativo negado. Este endereço não está autorizado.');
+      return;
+    }
+
+    if (needsBootstrap || adminConfigured === false) {
+      if (adminPassword.length < 6) {
+        setErrorMsg('A senha administrativa inicial deve ter pelo menos 6 caracteres.');
+        return;
+      }
+      if (adminPassword !== adminBootstrapConfirm) {
+        setErrorMsg('A confirmação da senha inicial não coincide.');
+        return;
+      }
+      const res = await bootstrapAdminPortal(cleanEmail, adminPassword);
+      if (!res.ok) {
+        setErrorMsg(res.error || 'Falha ao configurar a senha inicial de administrador.');
+        return;
+      }
+      onLogin({
+        ...initialAdminProfile,
+        email: AUTHORIZED_ADMIN_EMAIL,
+      });
+      onClose();
+      return;
+    }
+
+    const res = await loginAdminPortal(cleanEmail, adminPassword);
+    if (!res.ok) {
+      if (res.needsBootstrap) {
+        setNeedsBootstrap(true);
+        setInfoMsg(
+          'Primeira configuração do servidor detectada: defina a senha inicial exclusiva do administrador.'
+        );
+      }
+      setErrorMsg(res.error || 'Credenciais administrativas inválidas.');
+      return;
+    }
+
+    onLogin({
+      ...initialAdminProfile,
+      email: AUTHORIZED_ADMIN_EMAIL,
+    });
     onClose();
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/70 backdrop-blur-sm p-2 sm:p-4 overflow-y-auto font-sans">
-      <div className="bg-white rounded-2xl max-w-2xl w-full border border-stone-200 shadow-2xl my-auto overflow-hidden animate-fade-in flex flex-col max-h-[92vh]">
-        
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/75 backdrop-blur-sm p-2 sm:p-4 overflow-y-auto font-sans">
+      <div className="bg-white rounded-2xl max-w-xl w-full border border-stone-200 shadow-2xl my-auto overflow-hidden animate-fade-in flex flex-col max-h-[92vh]">
         {/* Top Header */}
-        <div className="bg-emerald-950 text-white p-5 sm:p-6 relative shrink-0">
+        <div
+          className={`${
+            mode === 'admin' ? 'bg-slate-900' : 'bg-emerald-950'
+          } text-white p-5 sm:p-6 relative shrink-0 transition-colors`}
+        >
           <button
+            type="button"
             onClick={onClose}
-            className="absolute top-5 right-5 text-emerald-300 hover:text-white p-1 rounded-lg hover:bg-emerald-900 transition"
+            aria-label="Fechar"
+            className="absolute top-5 right-5 text-white/70 hover:text-white p-1 rounded-lg hover:bg-white/10 transition cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
-          
+
           <div className="flex items-center space-x-2 text-xs text-amber-300 font-mono tracking-wider uppercase mb-1">
             <ShieldCheck className="w-4 h-4" />
-            <span>Portal Oficial Exame Master · Registo Académico</span>
+            <span>
+              {mode === 'admin'
+                ? 'Acesso Administrativo Restrito · Exame Master'
+                : 'Portal Oficial Exame Master · Autenticação'}
+            </span>
           </div>
 
           <h2 className="text-xl sm:text-2xl font-serif font-bold text-white tracking-tight">
-            Autenticação & Registo Académico
+            {mode === 'login' && 'Entrar no Exame Master'}
+            {mode === 'register' && 'Cadastro de Novo Aluno'}
+            {mode === 'accept_invite' && 'Ativar Convite de Professor'}
+            {mode === 'admin' && 'Autenticação Exclusiva do Administrador'}
           </h2>
-          <p className="text-xs sm:text-sm text-emerald-200/90 mt-1">
-            Registo público exclusivo para estudantes. O acesso docente é rigorosamente gerido por convite administrativo.
+          <p className="text-xs sm:text-sm text-white/80 mt-1">
+            {mode === 'admin'
+              ? 'Área restrita e separada do acesso público. Apenas a identidade administrativa autorizada é aceite.'
+              : 'O cadastro público cria exclusivamente contas de Aluno. Professores entram mediante convite administrativo.'}
           </p>
+        </div>
 
-          {/* Firebase Google Authentication Bar */}
-          <div className="mt-4 bg-emerald-900/70 border border-emerald-700/80 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            {firebaseUser ? (
-              <>
-                <div className="flex items-center space-x-2.5 text-xs">
-                  <Cloud className="w-4 h-4 text-emerald-300 shrink-0" />
-                  <div>
-                    <div className="font-bold text-white">
-                      Conectado na Nuvem Firebase: {firebaseUser.displayName || firebaseUser.email}
+        {/* Mode Switcher Tabs (hidden in exclusive Admin view) */}
+        {mode !== 'admin' && (
+          <div className="flex border-b border-stone-200 bg-stone-50 px-4 sm:px-6 pt-3 text-xs font-semibold shrink-0 gap-1 overflow-x-auto no-scrollbar">
+            <button
+              type="button"
+              onClick={() => {
+                setMode('login');
+                setErrorMsg(null);
+                setInfoMsg(null);
+              }}
+              className={`pb-3 px-3 sm:px-4 flex items-center space-x-2 border-b-2 transition whitespace-nowrap cursor-pointer ${
+                mode === 'login'
+                  ? 'border-emerald-800 text-emerald-900 font-bold'
+                  : 'border-transparent text-stone-500 hover:text-stone-800'
+              }`}
+            >
+              <LogIn className="w-4 h-4" />
+              <span>Entrar</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setMode('register');
+                setErrorMsg(null);
+                setInfoMsg(null);
+              }}
+              className={`pb-3 px-3 sm:px-4 flex items-center space-x-2 border-b-2 transition whitespace-nowrap cursor-pointer ${
+                mode === 'register'
+                  ? 'border-emerald-800 text-emerald-900 font-bold'
+                  : 'border-transparent text-stone-500 hover:text-stone-800'
+              }`}
+            >
+              <UserPlus className="w-4 h-4" />
+              <span>Cadastro (Alunos)</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setMode('accept_invite');
+                setErrorMsg(null);
+                setInfoMsg(null);
+              }}
+              className={`pb-3 px-3 sm:px-4 flex items-center space-x-2 border-b-2 transition whitespace-nowrap cursor-pointer ${
+                mode === 'accept_invite'
+                  ? 'border-amber-600 text-amber-900 font-bold'
+                  : 'border-transparent text-stone-500 hover:text-stone-800'
+              }`}
+            >
+              <KeyRound className="w-4 h-4 text-amber-600" />
+              <span>Convite Docente</span>
+            </button>
+          </div>
+        )}
+
+        {/* PENDING EMAIL VERIFICATION BANNER (for Email/Password Students) */}
+        {pendingVerificationEmail && mode !== 'accept_invite' && mode !== 'admin' ? (
+          <div className="p-6 space-y-5 overflow-y-auto flex-1">
+            <div className="bg-amber-50 border border-amber-200 rounded-2xl p-5 space-y-3 text-center">
+              <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center mx-auto">
+                <Mail className="w-6 h-6" />
+              </div>
+              <h3 className="font-serif font-bold text-lg text-stone-900">
+                Confirme o seu endereço de E-mail
+              </h3>
+              <p className="text-xs text-stone-700 leading-relaxed">
+                Enviámos um link de verificação para{' '}
+                <strong className="font-mono text-emerald-900">{pendingVerificationEmail}</strong>.
+                Abra a sua caixa de entrada (ou spam), clique no link e depois confirme abaixo.
+              </p>
+            </div>
+
+            {errorMsg && (
+              <div className="bg-rose-50 border border-rose-200 text-rose-800 p-3 rounded-xl text-xs flex items-center space-x-2">
+                <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+                <span>{errorMsg}</span>
+              </div>
+            )}
+
+            {infoMsg && (
+              <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 p-3 rounded-xl text-xs flex items-center space-x-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-700" />
+                <span>{infoMsg}</span>
+              </div>
+            )}
+
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                onClick={async () => {
+                  setErrorMsg(null);
+                  setInfoMsg(null);
+                  const res = await checkEmailVerificationAndResolve();
+                  if (res.verified && res.account) {
+                    onLogin(res.account);
+                    onClose();
+                  } else {
+                    setErrorMsg(res.error || 'O e-mail ainda não foi confirmado.');
+                  }
+                }}
+                className="w-full py-3 bg-emerald-800 hover:bg-emerald-900 text-white rounded-xl text-xs font-bold shadow-xs flex items-center justify-center space-x-2 cursor-pointer"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>Já confirmei o meu e-mail — Aceder ao Painel</span>
+              </button>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const res = await resendVerificationEmail();
+                    if (res.ok) setInfoMsg(res.message);
+                    else setErrorMsg(res.message);
+                  }}
+                  className="py-2.5 border border-stone-300 hover:bg-stone-50 text-stone-800 rounded-xl text-xs font-semibold flex items-center justify-center space-x-1.5 cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Reenviar link</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await signOutFirebase();
+                    setErrorMsg(null);
+                    setInfoMsg(null);
+                  }}
+                  className="py-2.5 border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-800 rounded-xl text-xs font-semibold flex items-center justify-center space-x-1.5 cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Usar outra conta</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <>
+            {/* ======================================================== */}
+            {/* VIEW 1: ENTRAR (LOGIN ALUNOS E PROFESSORES) */}
+            {/* ======================================================== */}
+            {mode === 'login' && (
+              <div className="p-6 space-y-5 overflow-y-auto flex-1">
+                {firebaseUser && cloudAccount && (
+                  <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 flex items-center justify-between gap-3 text-xs">
+                    <div>
+                      <div className="font-bold text-emerald-950">
+                        Sessão activa: {cloudAccount.name}
+                      </div>
+                      <div className="text-emerald-800 font-mono text-[11px]">
+                        {cloudAccount.email} · Papel: {cloudAccount.role.toUpperCase()}
+                      </div>
                     </div>
-                    <div className="text-[11px] text-emerald-200 font-mono">
-                      {firebaseUser.email} · Perfil: {(cloudAccount?.role || 'student').toUpperCase()}
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-center space-x-2 shrink-0">
-                  {cloudAccount && (
                     <button
                       type="button"
                       onClick={() => {
                         onLogin(cloudAccount);
                         onClose();
                       }}
-                      className="px-3 py-1.5 bg-amber-400 hover:bg-amber-300 text-stone-950 rounded-lg text-xs font-bold transition cursor-pointer"
+                      className="px-3.5 py-2 bg-emerald-800 hover:bg-emerald-900 text-white rounded-lg font-bold cursor-pointer shrink-0"
                     >
-                      Usar Sessão Google
+                      Continuar
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void signOutFirebase();
-                    }}
-                    className="px-3 py-1.5 bg-emerald-950/90 hover:bg-rose-900 text-emerald-100 hover:text-white rounded-lg text-xs font-semibold border border-emerald-700 transition flex items-center space-x-1 cursor-pointer"
-                  >
-                    <LogOut className="w-3.5 h-3.5" />
-                    <span>Sair</span>
-                  </button>
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="flex items-center space-x-2.5 text-xs">
-                  <Cloud className="w-4 h-4 text-amber-300 shrink-0" />
-                  <div>
-                    <div className="font-bold text-white">Sincronização na Nuvem (Firebase Auth + Firestore)</div>
-                    <div className="text-[11px] text-emerald-200">
-                      Entre com a sua conta Google para guardar progresso, simulados e acesso oficial em qualquer dispositivo.
-                    </div>
                   </div>
+                )}
+
+                {(errorMsg || authError) && (
+                  <div className="bg-rose-50 border border-rose-200 text-rose-800 p-3 rounded-xl text-xs flex items-center space-x-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+                    <span>{errorMsg || authError}</span>
+                  </div>
+                )}
+
+                {infoMsg && (
+                  <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 p-3 rounded-xl text-xs flex items-center space-x-2">
+                    <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-700" />
+                    <span>{infoMsg}</span>
+                  </div>
+                )}
+
+                {!showResetBox ? (
+                  <form onSubmit={handleLoginSubmit} className="space-y-4">
+                    <div className="space-y-1">
+                      <label className="text-xs font-bold text-stone-800">Endereço de E-mail *</label>
+                      <input
+                        type="email"
+                        required
+                        autoComplete="email"
+                        placeholder="seu.email@exemplo.com"
+                        value={loginEmail}
+                        onChange={(e) => setLoginEmail(e.target.value)}
+                        className="w-full text-xs p-3 border border-stone-300 rounded-xl focus:outline-hidden focus:border-emerald-800 font-mono"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between">
+                        <label className="text-xs font-bold text-stone-800">Palavra-passe *</label>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowResetBox(true);
+                            setResetEmail(loginEmail);
+                            setErrorMsg(null);
+                            setInfoMsg(null);
+                          }}
+                          className="text-[11px] font-semibold text-emerald-800 hover:underline cursor-pointer"
+                        >
+                          Esqueci a minha senha
+                        </button>
+                      </div>
+                      <input
+                        type="password"
+                        required
+                        autoComplete="current-password"
+                        placeholder="••••••••"
+                        value={loginPassword}
+                        onChange={(e) => setLoginPassword(e.target.value)}
+                        className="w-full text-xs p-3 border border-stone-300 rounded-xl focus:outline-hidden focus:border-emerald-800"
+                      />
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={isLoggingIn}
+                      className="w-full py-3 bg-emerald-800 hover:bg-emerald-900 disabled:opacity-60 text-white rounded-xl text-xs font-bold shadow-xs flex items-center justify-center space-x-2 cursor-pointer transition"
+                    >
+                      <LogIn className="w-4 h-4" />
+                      <span>{isLoggingIn ? 'A autenticar...' : 'Entrar na Plataforma'}</span>
+                    </button>
+                  </form>
+                ) : (
+                  <form onSubmit={handlePasswordResetSubmit} className="space-y-4 bg-stone-50 p-4 rounded-xl border border-stone-200">
+                    <div className="text-xs font-bold text-stone-900">Recuperar Palavra-passe</div>
+                    <p className="text-xs text-stone-600">
+                      Introduza o seu e-mail para receber o link oficial de redefinição de senha.
+                    </p>
+                    <input
+                      type="email"
+                      required
+                      placeholder="seu.email@exemplo.com"
+                      value={resetEmail}
+                      onChange={(e) => setResetEmail(e.target.value)}
+                      className="w-full text-xs p-2.5 border border-stone-300 rounded-lg font-mono bg-white"
+                    />
+                    <div className="flex space-x-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowResetBox(false)}
+                        className="flex-1 py-2 border border-stone-300 rounded-lg text-xs font-semibold text-stone-700 hover:bg-white cursor-pointer"
+                      >
+                        Voltar
+                      </button>
+                      <button
+                        type="submit"
+                        className="flex-1 py-2 bg-emerald-800 hover:bg-emerald-900 text-white rounded-lg text-xs font-bold cursor-pointer"
+                      >
+                        Enviar Link
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                <div className="relative flex py-1 items-center">
+                  <div className="grow border-t border-stone-200" />
+                  <span className="shrink mx-3 text-[11px] text-stone-400 uppercase font-semibold">
+                    ou continuar com
+                  </span>
+                  <div className="grow border-t border-stone-200" />
                 </div>
+
                 <button
                   type="button"
                   disabled={isLoggingIn}
                   onClick={async () => {
                     clearAuthError();
+                    setErrorMsg(null);
                     const resolved = await signInWithGoogle();
                     if (resolved) {
                       onLogin(resolved);
                       onClose();
                     }
                   }}
-                  className="px-4 py-2 bg-white hover:bg-stone-100 disabled:opacity-60 text-stone-950 rounded-lg text-xs font-bold transition shadow-xs flex items-center justify-center space-x-2 shrink-0 cursor-pointer"
+                  className="w-full py-2.5 bg-white hover:bg-stone-50 border border-stone-300 text-stone-900 rounded-xl text-xs font-bold flex items-center justify-center space-x-2 cursor-pointer transition"
                 >
-                  <ShieldCheck className="w-4 h-4 text-emerald-800" />
-                  <span>{isLoggingIn ? 'A autenticar...' : 'Entrar com Google'}</span>
+                  <Cloud className="w-4 h-4 text-emerald-800" />
+                  <span>{isLoggingIn ? 'A autenticar...' : 'Entrar com Conta Google'}</span>
                 </button>
-              </>
+
+                <div className="pt-3 border-t border-stone-200 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setMode('register')}
+                    className="text-emerald-900 font-bold hover:underline cursor-pointer"
+                  >
+                    É aluno novo? Criar conta gratuita →
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('admin');
+                      setErrorMsg(null);
+                      setInfoMsg(null);
+                    }}
+                    className="text-stone-500 hover:text-slate-900 font-semibold flex items-center space-x-1 cursor-pointer"
+                  >
+                    <Lock className="w-3 h-3" />
+                    <span>Acesso administrativo</span>
+                  </button>
+                </div>
+              </div>
             )}
-          </div>
-          {authError && (
-            <div className="mt-2 bg-rose-950/90 border border-rose-500/60 text-rose-100 px-3 py-2 rounded-lg text-xs">
-              {authError}
-            </div>
-          )}
-        </div>
 
-        {/* Mode Switcher Tabs */}
-        <div className="flex border-b border-stone-200 bg-stone-50 px-4 sm:px-6 pt-3 text-xs font-semibold shrink-0 gap-1 overflow-x-auto no-scrollbar">
-          <button
-            type="button"
-            onClick={() => { setMode('register'); setErrorMsg(null); }}
-            className={`pb-3 px-3 sm:px-4 flex items-center space-x-2 border-b-2 transition whitespace-nowrap cursor-pointer ${
-              mode === 'register'
-                ? 'border-emerald-800 text-emerald-900 font-bold'
-                : 'border-transparent text-stone-500 hover:text-stone-800'
-            }`}
-          >
-            <UserPlus className="w-4 h-4" />
-            <span>Novo Cadastro (Aluno)</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => { setMode('accept_invite'); setErrorMsg(null); }}
-            className={`pb-3 px-3 sm:px-4 flex items-center space-x-2 border-b-2 transition whitespace-nowrap cursor-pointer ${
-              mode === 'accept_invite'
-                ? 'border-amber-600 text-amber-900 font-bold'
-                : 'border-transparent text-stone-500 hover:text-stone-800'
-            }`}
-          >
-            <KeyRound className="w-4 h-4 text-amber-600" />
-            <span>Ativar Convite Docente</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => { setMode('switch'); setErrorMsg(null); }}
-            className={`pb-3 px-3 sm:px-4 flex items-center space-x-2 border-b-2 transition whitespace-nowrap cursor-pointer ${
-              mode === 'switch'
-                ? 'border-emerald-800 text-emerald-900 font-bold'
-                : 'border-transparent text-stone-500 hover:text-stone-800'
-            }`}
-          >
-            <Users className="w-4 h-4" />
-            <span>Alternar Conta ({allAccounts.length})</span>
-          </button>
-        </div>
-
-        {/* ======================================================== */}
-        {/* VIEW 1: ALTERNAR CONTAS CADASTRADAS */}
-        {/* ======================================================== */}
-        {mode === 'switch' && (
-          <div className="p-6 space-y-6 overflow-y-auto flex-1">
-            <div className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 flex items-start space-x-3 text-xs text-amber-950">
-              <ShieldCheck className="w-5 h-5 text-amber-800 shrink-0 mt-0.5" />
-              <div>
-                <span className="font-bold block">Privacidade e Isolamento Rigoroso de Dados</span>
-                <span className="text-amber-900/90">
-                  Os professores cadastrados <strong>não têm acesso aos materiais uns dos outros</strong>. Da mesma forma, os alunos <strong>não podem ver as notas nem o desempenho uns dos outros</strong>. Ao alternar de conta, o ambiente é 100% individual.
-                </span>
-              </div>
-            </div>
-
-            {/* Administrator Section */}
-            <div className="space-y-3">
-              <div className="flex items-center space-x-2 text-xs font-bold text-slate-800 uppercase tracking-wider">
-                <ShieldCheck className="w-4 h-4 text-rose-600" />
-                <span>Administração Central da Plataforma</span>
-              </div>
-
-              <div className="space-y-2">
-                <div
-                  className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition ${
-                    currentUser.role === 'admin'
-                      ? 'border-rose-400 bg-rose-50/50 ring-1 ring-rose-400/50'
-                      : 'border-stone-200 hover:border-slate-700 bg-white'
-                  }`}
-                >
-                  <div className="flex items-start space-x-3">
-                    <div className="w-9 h-9 rounded-xl bg-slate-900 text-white font-bold flex items-center justify-center shrink-0 border border-slate-700 text-sm">
-                      A
-                    </div>
+            {/* ======================================================== */}
+            {/* VIEW 2: CADASTRO PÚBLICO — EXCLUSIVO PARA ALUNOS */}
+            {/* ======================================================== */}
+            {mode === 'register' && (
+              <form onSubmit={handleStudentSubmit} className="flex flex-col flex-1 overflow-hidden">
+                <div className="p-6 space-y-4 overflow-y-auto flex-1">
+                  <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 flex items-start space-x-3 text-xs text-emerald-950">
+                    <GraduationCap className="w-5 h-5 text-emerald-800 shrink-0 mt-0.5" />
                     <div>
-                      <div className="flex items-center space-x-2">
-                        <span className="font-serif font-bold text-stone-900 text-sm">{initialAdminProfile.name}</span>
-                        <span className="bg-rose-100 text-rose-950 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase">
-                          Super Admin
-                        </span>
-                        {currentUser.role === 'admin' && (
-                          <span className="bg-emerald-800 text-white text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center space-x-1">
-                            <CheckCircle2 className="w-3 h-3" />
-                            <span>Conta Ativa</span>
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-xs text-stone-600 mt-0.5">
-                        {initialAdminProfile.title} · <span className="font-mono text-[11px] text-stone-500">{initialAdminProfile.email}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="shrink-0 self-end sm:self-auto">
-                    {currentUser.role === 'admin' ? (
-                      <span className="text-xs text-stone-400 italic font-medium px-3 py-1.5">
-                        Sessão Atual
+                      <span className="font-bold block">Cadastro Exclusivo de Alunos</span>
+                      <span className="text-emerald-900/90 leading-relaxed">
+                        Todas as contas criadas por este formulário recebem automaticamente o papel{' '}
+                        <strong>ALUNO</strong>. Professores convidados devem usar a aba{' '}
+                        <button
+                          type="button"
+                          onClick={() => setMode('accept_invite')}
+                          className="text-amber-800 font-bold underline cursor-pointer"
+                        >
+                          Convite Docente
+                        </button>
+                        .
                       </span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onLogin(initialAdminProfile);
-                          onClose();
-                        }}
-                        className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-bold transition shadow-xs flex items-center space-x-1.5 cursor-pointer"
-                      >
-                        <span>Entrar como Administrador</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Teacher Accounts Section */}
-            <div className="space-y-3">
-              <div className="flex items-center space-x-2 text-xs font-bold text-stone-700 uppercase tracking-wider">
-                <BookOpen className="w-4 h-4 text-emerald-800" />
-                <span>Professores Cadastrados (Acesso por Convite)</span>
-              </div>
-
-              <div className="space-y-2">
-                {allAccounts.filter(a => a.role === 'teacher').map((acc) => {
-                  const tch = acc as TeacherProfile;
-                  const isCurrent = currentUser.id === tch.id;
-                  const status = (tch.status || 'ACTIVE').toUpperCase();
-                  const isSuspended = status === 'SUSPENDED';
-                  const isRevoked = status === 'REVOKED';
-
-                  return (
-                    <div
-                      key={tch.id}
-                      className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition ${
-                        isCurrent
-                          ? 'border-amber-400 bg-amber-50/50 ring-1 ring-amber-400/50'
-                          : isSuspended || isRevoked
-                          ? 'border-rose-200 bg-rose-50/30'
-                          : 'border-stone-200 hover:border-emerald-700 bg-white'
-                      }`}
-                    >
-                      <div className="flex items-start space-x-3">
-                        <div className={`w-9 h-9 rounded-xl font-bold flex items-center justify-center shrink-0 border text-sm ${
-                          isSuspended || isRevoked
-                            ? 'bg-rose-100 text-rose-900 border-rose-300'
-                            : 'bg-amber-100 text-amber-900 border-amber-200'
-                        }`}>
-                          {tch.name.charAt(0)}
-                        </div>
-                        <div>
-                          <div className="flex items-center space-x-2">
-                            <span className="font-serif font-bold text-stone-900 text-sm">{tch.name}</span>
-                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase ${
-                              isSuspended
-                                ? 'bg-amber-200 text-amber-950'
-                                : isRevoked
-                                ? 'bg-rose-200 text-rose-950'
-                                : 'bg-emerald-100 text-emerald-950'
-                            }`}>
-                              {status}
-                            </span>
-                            {isCurrent && (
-                              <span className="bg-emerald-800 text-white text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center space-x-1">
-                                <CheckCircle2 className="w-3 h-3" />
-                                <span>Conta Ativa</span>
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-xs text-stone-600 mt-0.5">
-                            {tch.institution} · <span className="font-mono text-[11px] text-stone-500">{tch.email}</span>
-                          </div>
-                          <div className="flex flex-wrap gap-1 mt-1 text-[10px] text-stone-500">
-                            <span>Disciplinas:</span>
-                            {tch.specialties.map(s => (
-                              <span key={s} className="bg-stone-100 px-1.5 py-0.5 rounded text-stone-700 font-medium">{s}</span>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="shrink-0 self-end sm:self-auto">
-                        {isCurrent ? (
-                          <span className="text-xs text-stone-400 italic font-medium px-3 py-1.5">
-                            Sessão Atual
-                          </span>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onLogin(tch);
-                              onClose();
-                            }}
-                            className={`px-4 py-2 rounded-lg text-xs font-bold transition shadow-xs flex items-center space-x-1.5 cursor-pointer ${
-                              isSuspended || isRevoked
-                                ? 'bg-stone-800 hover:bg-stone-900 text-white'
-                                : 'bg-amber-600 hover:bg-amber-700 text-white'
-                            }`}
-                          >
-                            <span>Entrar como Professor</span>
-                            <ArrowRight className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Student Accounts Section */}
-            <div className="space-y-3">
-              <div className="flex items-center space-x-2 text-xs font-bold text-stone-700 uppercase tracking-wider">
-                <GraduationCap className="w-4 h-4 text-emerald-800" />
-                <span>Estudantes Cadastrados</span>
-              </div>
-
-              <div className="space-y-2">
-                {allAccounts.filter(a => a.role === 'student').map((acc) => {
-                  const std = acc as StudentProfile;
-                  const isCurrent = currentUser.id === std.id;
-                  return (
-                    <div
-                      key={std.id}
-                      className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition ${
-                        isCurrent
-                          ? 'border-emerald-600 bg-emerald-50/50 ring-1 ring-emerald-600/50'
-                          : 'border-stone-200 hover:border-emerald-700 bg-white'
-                      }`}
-                    >
-                      <div className="flex items-start space-x-3">
-                        <div className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-900 font-bold flex items-center justify-center shrink-0 border border-emerald-200 text-sm">
-                          {std.name.charAt(0)}
-                        </div>
-                        <div>
-                          <div className="flex items-center space-x-2">
-                            <span className="font-serif font-bold text-stone-900 text-sm">{std.name}</span>
-                            <span className="bg-emerald-100 text-emerald-950 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase">
-                              Aluno
-                            </span>
-                            {isCurrent && (
-                              <span className="bg-emerald-800 text-white text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center space-x-1">
-                                <CheckCircle2 className="w-3 h-3" />
-                                <span>Conta Ativa</span>
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-xs text-stone-600 mt-0.5">
-                            Foco: <strong>{std.targetCourse}</strong> ({std.targetUniversity}) · Corte Meta: <strong>{std.targetCutoffScore} valores</strong>
-                          </div>
-                          <div className="text-[11px] text-stone-500 font-mono mt-0.5">
-                            {std.email}
-                          </div>
-                          <div className="flex items-center space-x-1.5 mt-1 text-[11px]">
-                            <span className="text-stone-500 font-medium">Disciplinas:</span>
-                            <span className="bg-emerald-100/70 text-emerald-950 font-semibold px-2 py-0.5 rounded border border-emerald-200">
-                              {(std.enrolledSubjects || ['Matemática']).join(', ')}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="shrink-0 self-end sm:self-auto">
-                        {isCurrent ? (
-                          <span className="text-xs text-stone-400 italic font-medium px-3 py-1.5">
-                            Sessão Atual
-                          </span>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onLogin(std);
-                              onClose();
-                            }}
-                            className="px-4 py-2 bg-emerald-850 hover:bg-emerald-950 text-white rounded-lg text-xs font-bold transition shadow-xs flex items-center space-x-1.5 cursor-pointer"
-                          >
-                            <span>Entrar como Aluno</span>
-                            <ArrowRight className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Visitor / Demo Section */}
-            <div className="space-y-3">
-              <div className="flex items-center space-x-2 text-xs font-bold text-sky-800 uppercase tracking-wider">
-                <Eye className="w-4 h-4 text-sky-700" />
-                <span>Modo Visitante (Acesso Demonstrativo)</span>
-              </div>
-
-              <div className="space-y-2">
-                <div
-                  className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition ${
-                    currentUser.role === 'visitor'
-                      ? 'border-sky-400 bg-sky-50/50 ring-1 ring-sky-400/50'
-                      : 'border-stone-200 hover:border-sky-600 bg-white'
-                  }`}
-                >
-                  <div className="flex items-start space-x-3">
-                    <div className="w-9 h-9 rounded-xl bg-sky-100 text-sky-800 font-bold flex items-center justify-center shrink-0 border border-sky-200 text-sm">
-                      <Compass className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <div className="flex items-center space-x-2">
-                        <span className="font-serif font-bold text-stone-900 text-sm">{initialVisitorProfile.name}</span>
-                        <span className="bg-sky-100 text-sky-950 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase">
-                          Visitante
-                        </span>
-                        {currentUser.role === 'visitor' && (
-                          <span className="bg-sky-800 text-white text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center space-x-1">
-                            <CheckCircle2 className="w-3 h-3" />
-                            <span>Modo Ativo</span>
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-xs text-stone-600 mt-0.5">
-                        Exploração de Universidades Moçambicanas e Matrizes Curriculares sem registo obrigatório prévio.
-                      </div>
                     </div>
                   </div>
 
-                  <div className="shrink-0 self-end sm:self-auto">
-                    {currentUser.role === 'visitor' ? (
-                      <span className="text-xs text-stone-400 italic font-medium px-3 py-1.5">
-                        Sessão Atual
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onLogin(initialVisitorProfile);
-                          onClose();
-                        }}
-                        className="px-4 py-2 bg-sky-700 hover:bg-sky-800 text-white rounded-lg text-xs font-bold transition shadow-xs flex items-center space-x-1.5 cursor-pointer"
-                      >
-                        <span>Explorar como Visitante</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </div>
+                  {(errorMsg || authError) && (
+                    <div className="bg-rose-50 border border-rose-200 text-rose-800 p-3 rounded-xl text-xs flex items-center space-x-2">
+                      <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+                      <span>{errorMsg || authError}</span>
+                    </div>
+                  )}
 
-            {/* Bottom Actions in Switch Mode */}
-            <div className="pt-4 border-t border-stone-200 flex justify-between items-center">
-              <button
-                type="button"
-                onClick={() => setMode('register')}
-                className="px-4 py-2 border border-emerald-800 text-emerald-900 hover:bg-emerald-50 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer"
-              >
-                <UserPlus className="w-3.5 h-3.5" />
-                <span>+ Novo Registo de Aluno</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-4 py-2 border border-stone-300 text-stone-700 hover:bg-stone-50 rounded-lg text-xs font-medium cursor-pointer"
-              >
-                Fechar
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* ======================================================== */}
-        {/* VIEW 2: REGISTO PÚBLICO — EXCLUSIVO PARA ESTUDANTES */}
-        {/* ======================================================== */}
-        {mode === 'register' && (
-          <form onSubmit={handleStudentSubmit} className="flex flex-col flex-1 overflow-hidden">
-            <div className="p-6 space-y-4 overflow-y-auto flex-1">
-              
-              {/* Mandatory Policy Banner */}
-              <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 flex items-start space-x-3 text-xs text-emerald-950">
-                <GraduationCap className="w-5 h-5 text-emerald-800 shrink-0 mt-0.5" />
-                <div>
-                  <span className="font-bold block">Registo Público Oficial de Alunos</span>
-                  <span className="text-emerald-900/90 leading-relaxed">
-                    O registo público do Exame Master destina-se <strong>exclusivamente a estudantes e candidatos</strong>.
-                    Caso seja um docente convidado por um administrador, active a sua conta através da aba <strong className="text-amber-800 cursor-pointer underline" onClick={() => setMode('accept_invite')}>Ativar Convite Docente</strong>.
-                  </span>
-                </div>
-              </div>
-
-              {errorMsg && (
-                <div className="bg-rose-50 border border-rose-200 text-rose-800 p-3 rounded-xl text-xs flex items-center space-x-2">
-                  <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
-                  <span>{errorMsg}</span>
-                </div>
-              )}
-
-              {/* Student Personal Data */}
-              <div className="space-y-3">
-                <div className="text-xs font-bold text-stone-500 uppercase tracking-wider">Identificação do Estudante</div>
-                
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <label className="text-xs font-bold text-stone-800">Nome Completo *</label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="Ex: Armando Cossa"
-                      value={studentName}
-                      onChange={(e) => setStudentName(e.target.value)}
-                      className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-xs font-bold text-stone-800">Endereço de E-mail *</label>
-                    <input
-                      type="email"
-                      required
-                      readOnly={Boolean(firebaseUser?.email)}
-                      placeholder="seu.email@exemplo.com"
-                      value={firebaseUser?.email || studentEmail}
-                      onChange={(e) => setStudentEmail(e.target.value)}
-                      className={`w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800 font-mono ${
-                        firebaseUser?.email ? 'bg-stone-100 text-stone-600' : ''
-                      }`}
-                    />
-                  </div>
-                </div>
-
-                {!firebaseUser && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1">
-                      <label className="text-xs font-bold text-stone-800">Palavra-passe de Acesso *</label>
+                      <label className="text-xs font-bold text-stone-800">Nome Completo *</label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="Ex: Armando Cossa"
+                        value={studentName}
+                        onChange={(e) => setStudentName(e.target.value)}
+                        className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-xs font-bold text-stone-800">Email *</label>
+                      <input
+                        type="email"
+                        required
+                        placeholder="seu.email@exemplo.com"
+                        value={studentEmail}
+                        onChange={(e) => setStudentEmail(e.target.value)}
+                        className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800 font-mono"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label className="text-xs font-bold text-stone-800">Senha * (mín. 6 caracteres)</label>
                       <input
                         type="password"
                         required
+                        minLength={6}
                         placeholder="••••••••"
                         value={studentPassword}
                         onChange={(e) => setStudentPassword(e.target.value)}
@@ -996,10 +979,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     </div>
 
                     <div className="space-y-1">
-                      <label className="text-xs font-bold text-stone-800">Confirmar Palavra-passe *</label>
+                      <label className="text-xs font-bold text-stone-800">Confirmação da Senha *</label>
                       <input
                         type="password"
                         required
+                        minLength={6}
                         placeholder="••••••••"
                         value={studentConfirmPassword}
                         onChange={(e) => setStudentConfirmPassword(e.target.value)}
@@ -1007,399 +991,511 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       />
                     </div>
                   </div>
-                )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <label className="text-xs font-bold text-stone-800">Contacto Móvel (Opcional)</label>
-                    <input
-                      type="text"
-                      placeholder="+258 84 000 0000"
-                      value={studentPhone}
-                      onChange={(e) => setStudentPhone(e.target.value)}
-                      className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800 font-mono"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-xs font-bold text-stone-800">Província de Candidatura</label>
-                    <select
-                      value={studentProvince}
-                      onChange={(e) => setStudentProvince(e.target.value)}
-                      className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800 bg-white"
-                    >
-                      {MOZ_PROVINCES.map(p => (
-                        <option key={p} value={p}>{p}</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-              </div>
-
-              {/* Student Academic Target */}
-              <div className="space-y-3 pt-2 border-t border-stone-200">
-                <div className="text-xs font-bold text-stone-500 uppercase tracking-wider">Metas Universitárias & Admissão</div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <label className="text-xs font-bold text-stone-800">Universidade Pretendida *</label>
-                    <select
-                      value={studentUniversity}
-                      onChange={(e) => setStudentUniversity(e.target.value)}
-                      className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800 bg-white"
-                    >
-                      {UNIVERSITIES.map(u => (
-                        <option key={u.code} value={u.name}>{u.name} ({u.code})</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-xs font-bold text-stone-800">Curso Pretendido *</label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="Ex: Engenharia Informática, Medicina, Direito"
-                      value={studentCourse}
-                      onChange={(e) => setStudentCourse(e.target.value)}
-                      className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <label className="text-xs font-bold text-stone-800">Ano de Candidatura</label>
-                    <input
-                      type="number"
-                      value={studentYear}
-                      onChange={(e) => setStudentYear(Number(e.target.value))}
-                      className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800 font-mono"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-xs font-bold text-stone-800">Nota de Corte Meta (Valores)</label>
-                    <input
-                      type="number"
-                      step="0.5"
-                      min="10"
-                      max="20"
-                      value={studentCutoffScore}
-                      onChange={(e) => setStudentCutoffScore(Number(e.target.value))}
-                      className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800 font-mono"
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-stone-800">Disciplinas de Estudo (selecione as do seu exame):</label>
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {SUBJECTS.map(sub => {
-                      const isChecked = studentSubjects.includes(sub);
-                      return (
-                        <button
-                          type="button"
-                          key={sub}
-                          onClick={() => toggleStudentSubject(sub)}
-                          className={`px-3 py-1 text-xs rounded-full border transition cursor-pointer ${
-                            isChecked
-                              ? 'bg-emerald-800 text-white border-emerald-900 font-semibold'
-                              : 'bg-stone-50 text-stone-700 border-stone-200 hover:border-stone-300'
-                          }`}
-                        >
-                          {isChecked && '✓ '}
-                          {sub}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-
-            </div>
-
-            {/* STICKY ACTION FOOTER: ALWAYS VISIBLE AND HIGH CONTRAST */}
-            <div className="shrink-0 bg-white border-t border-stone-200 px-5 sm:px-6 py-4 shadow-lg flex flex-col sm:flex-row items-center justify-between gap-3 z-20">
-              <div className="text-xs text-stone-600 text-center sm:text-left flex items-center space-x-1.5">
-                <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
-                <span>Perfil de Aluno oficial ativado com armazenamento local.</span>
-              </div>
-
-              <div className="flex items-center space-x-3 w-full sm:w-auto">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="flex-1 sm:flex-none px-4 py-2.5 border border-stone-300 text-stone-800 hover:bg-stone-100 rounded-xl text-xs font-semibold transition cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                
-                <button
-                  type="submit"
-                  className="flex-1 sm:flex-none px-7 py-3 bg-emerald-800 hover:bg-emerald-900 active:scale-[0.98] text-white rounded-xl text-sm font-bold shadow-md ring-2 ring-emerald-600/30 flex items-center justify-center space-x-2 transition cursor-pointer"
-                >
-                  <span className="text-white font-bold text-sm tracking-wide">
-                    Concluir Cadastro (Aluno)
-                  </span>
-                  <ArrowRight className="w-4 h-4 text-white stroke-[2.5]" />
-                </button>
-              </div>
-            </div>
-          </form>
-        )}
-
-        {/* ======================================================== */}
-        {/* VIEW 3: ATIVAR CONVITE DOCENTE (PROCESSO DE CONVITE SEÇÃO 2) */}
-        {/* ======================================================== */}
-        {mode === 'accept_invite' && (
-          <div className="flex flex-col flex-1 overflow-hidden">
-            <div className="p-6 space-y-5 overflow-y-auto flex-1">
-              
-              {/* Process of Invitation Banner */}
-              <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-start space-x-3 text-xs text-amber-950">
-                <KeyRound className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
-                <div className="space-y-1">
-                  <span className="font-bold text-sm block">Ativação Controlada de Professores</span>
-                  <p className="leading-relaxed text-amber-900/90">
-                    O acesso ao Painel Docente é reservado exclusivamente a professores autorizados pela administração central do Exame Master.
-                    Introduza abaixo o <strong>Token de Utilização Única</strong> que recebeu por convite institucional.
-                  </p>
-                </div>
-              </div>
-
-              {inviteTokenError && (
-                <div className="bg-rose-50 border border-rose-200 text-rose-800 p-3 rounded-xl text-xs flex items-center space-x-2">
-                  <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
-                  <span>{inviteTokenError}</span>
-                </div>
-              )}
-
-              {errorMsg && (
-                <div className="bg-rose-50 border border-rose-200 text-rose-800 p-3 rounded-xl text-xs flex items-center space-x-2">
-                  <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
-                  <span>{errorMsg}</span>
-                </div>
-              )}
-
-              {/* Step 1: Input & Validate Token */}
-              {!validatedInvite ? (
-                <div className="space-y-4 bg-stone-50 p-5 rounded-2xl border border-stone-200">
-                  <div className="space-y-1">
-                    <label className="text-xs font-bold text-stone-800 block">
-                      Token de Convite Administrativo *
-                    </label>
-                    <div className="flex items-center space-x-2">
-                      <input
-                        type="text"
-                        placeholder="Ex: MZ-PROF-LANGA-8821"
-                        value={inviteTokenInput}
-                        onChange={(e) => setInviteTokenInput(e.target.value.toUpperCase())}
-                        className="flex-1 text-sm p-3 border border-stone-300 rounded-xl font-mono uppercase font-bold text-slate-900 focus:outline-hidden focus:border-amber-600"
-                      />
-                      <button
-                        type="button"
-                        disabled={isValidatingCloudToken}
-                        onClick={() => {
-                          void validateToken(inviteTokenInput);
-                        }}
-                        className="px-5 py-3 bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white rounded-xl text-xs font-bold transition shadow-xs cursor-pointer flex items-center space-x-1.5 shrink-0"
-                      >
-                        <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                        <span>{isValidatingCloudToken ? 'A validar...' : 'Validar Token'}</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {!firebaseUser && (
-                    <div className="p-3 bg-white border border-amber-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                      <span className="text-stone-700">
-                        Para validar convites oficiais emitidos no Firebase, entre primeiro com o seu Google institucional:
-                      </span>
-                      <button
-                        type="button"
-                        disabled={isLoggingIn}
-                        onClick={() => {
-                          void signInWithGoogle();
-                        }}
-                        className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-bold text-xs shrink-0 cursor-pointer"
-                      >
-                        {isLoggingIn ? 'A autenticar...' : 'Entrar com Google'}
-                      </button>
-                    </div>
-                  )}
-
-                  <div className="text-[11px] text-stone-500 leading-relaxed">
-                    Exemplos de tokens simulados ativos no sistema:
-                    <span className="font-mono bg-white px-2 py-0.5 rounded border border-stone-200 ml-1 font-bold text-stone-700">MZ-PROF-LANGA-8821</span> ou 
-                    <span className="font-mono bg-white px-2 py-0.5 rounded border border-stone-200 ml-1 font-bold text-stone-700">MZ-PROF-LURIO-4319</span>.
-                  </div>
-                </div>
-              ) : (
-                /* Step 2: Fill Account Credentials with Pre-Authorized Invitation */
-                <form id="teacher-activation-form" onSubmit={handleTeacherActivationSubmit} className="space-y-4 animate-fade-in">
-                  
-                  {/* Validated Banner */}
-                  <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 flex items-center justify-between text-xs text-emerald-950">
-                    <div className="flex items-center space-x-2">
-                      <CheckCircle2 className="w-5 h-5 text-emerald-700" />
-                      <div>
-                        <span className="font-bold block">Token Válido & Homologado</span>
-                        <span className="text-emerald-800">Convidado por {validatedInvite.invitedByAdminEmail}</span>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setValidatedInvite(null)}
-                      className="text-stone-500 hover:text-stone-800 text-xs underline cursor-pointer"
-                    >
-                      Trocar Token
-                    </button>
-                  </div>
-
-                  <div className="space-y-3 bg-stone-50/70 p-4 rounded-xl border border-stone-200">
+                  {/* Academic Target Metadata */}
+                  <div className="space-y-3 pt-2 border-t border-stone-200">
                     <div className="text-xs font-bold text-stone-500 uppercase tracking-wider">
-                      Dados Pré-Autorizados pela Administração
+                      Metas de Admissão Universitária
                     </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                      <div>
-                        <span className="text-stone-500 block mb-0.5">E-mail Institucional Autorizado:</span>
-                        <span className="font-mono font-bold text-stone-900 bg-white p-2 rounded-lg border border-stone-200 block truncate">
-                          {validatedInvite.email}
-                        </span>
-                      </div>
-
-                      <div>
-                        <span className="text-stone-500 block mb-0.5">Instituição Homologada:</span>
-                        <span className="font-semibold text-stone-900 bg-white p-2 rounded-lg border border-stone-200 block truncate">
-                          {validatedInvite.institution}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div>
-                      <span className="text-stone-500 text-xs block mb-1">Disciplinas Autorizadas:</span>
-                      <div className="flex flex-wrap gap-1">
-                        {validatedInvite.specialties.map(s => (
-                          <span key={s} className="bg-emerald-100 text-emerald-900 font-bold px-2.5 py-0.5 rounded-full text-xs border border-emerald-300">
-                            ✓ {s}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Fill Personal Credentials */}
-                  <div className="space-y-3">
-                    <div className="text-xs font-bold text-stone-500 uppercase tracking-wider">
-                      Definição de Credenciais do Docente
-                    </div>
-
-                    <div className="space-y-1">
-                      <label className="text-xs font-bold text-stone-800">Nome Completo do Professor *</label>
-                      <input
-                        type="text"
-                        required
-                        placeholder="Ex: Prof. Dr. Patrício Langa"
-                        value={activeTeacherName}
-                        onChange={(e) => setActiveTeacherName(e.target.value)}
-                        className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800"
-                      />
-                    </div>
-
-                    {!firebaseUser && (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div className="space-y-1">
-                          <label className="text-xs font-bold text-stone-800">Palavra-passe Docente *</label>
-                          <input
-                            type="password"
-                            required
-                            placeholder="••••••••"
-                            value={activeTeacherPassword}
-                            onChange={(e) => setActiveTeacherPassword(e.target.value)}
-                            className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800"
-                          />
-                        </div>
-
-                        <div className="space-y-1">
-                          <label className="text-xs font-bold text-stone-800">Confirmar Palavra-passe *</label>
-                          <input
-                            type="password"
-                            required
-                            placeholder="••••••••"
-                            value={activeTeacherConfirmPassword}
-                            onChange={(e) => setActiveTeacherConfirmPassword(e.target.value)}
-                            className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800"
-                          />
-                        </div>
-                      </div>
-                    )}
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div className="space-y-1">
-                        <label className="text-xs font-bold text-stone-800">Contacto Directo (WhatsApp / Chamada)</label>
+                        <label className="text-xs font-bold text-stone-800">Universidade Pretendida</label>
+                        <select
+                          value={studentUniversity}
+                          onChange={(e) => setStudentUniversity(e.target.value)}
+                          className="w-full text-xs p-2.5 border border-stone-300 rounded-lg bg-white"
+                        >
+                          {UNIVERSITIES.map((u) => (
+                            <option key={u.code} value={u.name}>
+                              {u.name} ({u.code})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="text-xs font-bold text-stone-800">Curso Pretendido</label>
                         <input
                           type="text"
-                          placeholder="+258 84 000 0000"
-                          value={activeTeacherPhone}
-                          onChange={(e) => setActiveTeacherPhone(e.target.value)}
+                          placeholder="Ex: Engenharia Informática"
+                          value={studentCourse}
+                          onChange={(e) => setStudentCourse(e.target.value)}
+                          className="w-full text-xs p-2.5 border border-stone-300 rounded-lg"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                      <div className="space-y-1">
+                        <label className="text-xs font-bold text-stone-800">Contacto</label>
+                        <input
+                          type="text"
+                          value={studentPhone}
+                          onChange={(e) => setStudentPhone(e.target.value)}
                           className="w-full text-xs p-2.5 border border-stone-300 rounded-lg font-mono"
                         />
                       </div>
 
                       <div className="space-y-1">
-                        <label className="text-xs font-bold text-stone-800">NUIT ou Nº Mecanográfico / Registro</label>
-                        <input
-                          type="text"
-                          placeholder="Ex: 304918274"
-                          value={activeTeacherStaffId}
-                          onChange={(e) => setActiveTeacherStaffId(e.target.value)}
-                          className="w-full text-xs p-2.5 border border-stone-300 rounded-lg font-mono"
-                        />
+                        <label className="text-xs font-bold text-stone-800">Província</label>
+                        <select
+                          value={studentProvince}
+                          onChange={(e) => setStudentProvince(e.target.value)}
+                          className="w-full text-xs p-2.5 border border-stone-300 rounded-lg bg-white"
+                        >
+                          {MOZ_PROVINCES.map((p) => (
+                            <option key={p} value={p}>
+                              {p}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="space-y-1 col-span-2 sm:col-span-1">
+                        <label className="text-xs font-bold text-stone-800">Ano / Meta</label>
+                        <div className="flex space-x-1.5">
+                          <input
+                            type="number"
+                            value={studentYear}
+                            onChange={(e) => setStudentYear(Number(e.target.value))}
+                            className="w-1/2 text-xs p-2 border border-stone-300 rounded-lg font-mono"
+                          />
+                          <input
+                            type="number"
+                            step="0.5"
+                            min="10"
+                            max="20"
+                            value={studentCutoffScore}
+                            onChange={(e) => setStudentCutoffScore(Number(e.target.value))}
+                            className="w-1/2 text-xs p-2 border border-stone-300 rounded-lg font-mono"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-xs font-bold text-stone-800">Disciplinas de Preparação:</label>
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {SUBJECTS.map((sub) => {
+                          const isChecked = studentSubjects.includes(sub);
+                          return (
+                            <button
+                              type="button"
+                              key={sub}
+                              onClick={() => toggleStudentSubject(sub)}
+                              className={`px-3 py-1 text-xs rounded-full border transition cursor-pointer ${
+                                isChecked
+                                  ? 'bg-emerald-800 text-white border-emerald-900 font-semibold'
+                                  : 'bg-stone-50 text-stone-700 border-stone-200 hover:border-stone-300'
+                              }`}
+                            >
+                              {isChecked && '✓ '}
+                              {sub}
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
                   </div>
+                </div>
 
-                </form>
-              )}
+                <div className="shrink-0 bg-white border-t border-stone-200 px-5 sm:px-6 py-4 flex items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setMode('login')}
+                    className="text-xs font-semibold text-stone-600 hover:text-stone-900 cursor-pointer"
+                  >
+                    Já tenho conta
+                  </button>
 
-            </div>
+                  <div className="flex items-center space-x-2">
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      className="px-4 py-2 border border-stone-300 text-stone-700 hover:bg-stone-50 rounded-xl text-xs font-semibold cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={isLoggingIn}
+                      className="px-6 py-2.5 bg-emerald-800 hover:bg-emerald-900 disabled:opacity-60 text-white rounded-xl text-xs font-bold shadow-xs flex items-center space-x-1.5 cursor-pointer"
+                    >
+                      <span>{isLoggingIn ? 'A criar conta...' : 'Criar Conta de Aluno'}</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              </form>
+            )}
 
-            {/* Sticky Action Footer for Teacher Activation */}
-            <div className="shrink-0 bg-white border-t border-stone-200 px-5 sm:px-6 py-4 shadow-lg flex flex-col sm:flex-row items-center justify-between gap-3 z-20">
-              <div className="text-xs text-stone-600 text-center sm:text-left flex items-center space-x-1.5">
-                <ShieldCheck className="w-4 h-4 text-amber-700 shrink-0" />
-                <span>Atribuição exclusiva do perfil teacher com estado ACTIVE.</span>
+            {/* ======================================================== */}
+            {/* VIEW 3: ATIVAR CONVITE DOCENTE */}
+            {/* ======================================================== */}
+            {mode === 'accept_invite' && (
+              <div className="flex flex-col flex-1 overflow-hidden">
+                <div className="p-6 space-y-4 overflow-y-auto flex-1">
+                  <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-start space-x-3 text-xs text-amber-950">
+                    <KeyRound className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+                    <div className="space-y-1">
+                      <span className="font-bold text-sm block">Ativação Exclusiva por Convite</span>
+                      <p className="leading-relaxed text-amber-900/90">
+                        Professores não possuem cadastro público. Introduza o token seguro recebido do Administrador para activar o seu perfil docente.
+                      </p>
+                    </div>
+                  </div>
+
+                  {inviteTokenError && (
+                    <div className="bg-rose-50 border border-rose-200 text-rose-800 p-3 rounded-xl text-xs flex items-center space-x-2">
+                      <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+                      <span>{inviteTokenError}</span>
+                    </div>
+                  )}
+
+                  {(errorMsg || authError) && (
+                    <div className="bg-rose-50 border border-rose-200 text-rose-800 p-3 rounded-xl text-xs flex items-center space-x-2">
+                      <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+                      <span>{errorMsg || authError}</span>
+                    </div>
+                  )}
+
+                  {infoMsg && (
+                    <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 p-3 rounded-xl text-xs flex items-center space-x-2">
+                      <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-700" />
+                      <span>{infoMsg}</span>
+                    </div>
+                  )}
+
+                  {!validatedInvite ? (
+                    <div className="space-y-4 bg-stone-50 p-5 rounded-2xl border border-stone-200">
+                      <div className="space-y-1">
+                        <label className="text-xs font-bold text-stone-800 block">
+                          Token de Convite Administrativo *
+                        </label>
+                        <div className="flex items-center space-x-2">
+                          <input
+                            type="text"
+                            placeholder="MZ-PROF-XXXX-XXXX"
+                            value={inviteTokenInput}
+                            onChange={(e) => setInviteTokenInput(e.target.value.toUpperCase())}
+                            className="flex-1 text-sm p-3 border border-stone-300 rounded-xl font-mono uppercase font-bold text-slate-900 bg-white focus:outline-hidden focus:border-amber-600"
+                          />
+                          <button
+                            type="button"
+                            disabled={isValidatingCloudToken}
+                            onClick={() => void validateToken(inviteTokenInput)}
+                            className="px-5 py-3 bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white rounded-xl text-xs font-bold cursor-pointer flex items-center space-x-1.5 shrink-0"
+                          >
+                            <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                            <span>{isValidatingCloudToken ? 'A validar...' : 'Validar Token'}</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {!firebaseUser && (
+                        <div className="p-3 bg-white border border-amber-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                          <span className="text-stone-700">
+                            Se o seu convite foi emitido no Firebase com e-mail Google, entre primeiro com essa conta:
+                          </span>
+                          <button
+                            type="button"
+                            disabled={isLoggingIn}
+                            onClick={() => void signInWithGoogle()}
+                            className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-bold text-xs shrink-0 cursor-pointer"
+                          >
+                            {isLoggingIn ? 'A autenticar...' : 'Entrar com Google'}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ) : teacherAwaitingVerification ? (
+                    <div className="bg-amber-50 border border-amber-200 rounded-xl p-5 space-y-4 text-center">
+                      <Mail className="w-8 h-8 text-amber-700 mx-auto" />
+                      <div className="space-y-1">
+                        <h3 className="font-serif font-bold text-base text-stone-900">
+                          Confirme o e-mail do docente
+                        </h3>
+                        <p className="text-xs text-stone-700">
+                          Clique no link enviado para <strong className="font-mono">{validatedInvite.email}</strong> e depois conclua a activação.
+                        </p>
+                      </div>
+                      <div className="flex flex-col sm:flex-row gap-2 justify-center">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const check = await checkEmailVerificationAndResolve();
+                            if (check.verified && firebaseUser) {
+                              setTeacherAwaitingVerification(false);
+                              await completeAtomicTeacherActivation(firebaseUser, validatedInvite);
+                            } else {
+                              setErrorMsg(check.error || 'O e-mail ainda não foi confirmado.');
+                            }
+                          }}
+                          className="px-5 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold cursor-pointer"
+                        >
+                          Já confirmei o e-mail — Concluir Ativação
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const res = await resendVerificationEmail();
+                            if (res.ok) setInfoMsg(res.message);
+                            else setErrorMsg(res.message);
+                          }}
+                          className="px-4 py-2.5 border border-stone-300 bg-white rounded-xl text-xs font-semibold text-stone-700 cursor-pointer"
+                        >
+                          Reenviar link
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <form id="teacher-activation-form" onSubmit={handleTeacherActivationSubmit} className="space-y-4">
+                      <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 flex items-center justify-between text-xs text-emerald-950">
+                        <div className="flex items-center space-x-2">
+                          <CheckCircle2 className="w-5 h-5 text-emerald-700" />
+                          <div>
+                            <span className="font-bold block">Convite Válido</span>
+                            <span className="text-emerald-800">
+                              Autorizado por {validatedInvite.invitedByAdminEmail} · Expira em {validatedInvite.expiresAt}
+                            </span>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setValidatedInvite(null)}
+                          className="text-stone-600 hover:text-stone-900 text-xs underline cursor-pointer"
+                        >
+                          Trocar Token
+                        </button>
+                      </div>
+
+                      <div className="bg-stone-50 p-4 rounded-xl border border-stone-200 space-y-2 text-xs">
+                        <div>
+                          <span className="text-stone-500">E-mail autorizado: </span>
+                          <strong className="font-mono text-stone-900">{validatedInvite.email}</strong>
+                        </div>
+                        <div>
+                          <span className="text-stone-500">Instituição: </span>
+                          <strong className="text-stone-900">{validatedInvite.institution}</strong>
+                        </div>
+                        <div className="flex flex-wrap gap-1 pt-1">
+                          {validatedInvite.specialties.map((s) => (
+                            <span key={s} className="bg-emerald-100 text-emerald-900 font-bold px-2 py-0.5 rounded-full text-[11px]">
+                              {s}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="text-xs font-bold text-stone-800">Nome Completo do Professor *</label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="Ex: Prof. Dr. Patrício Langa"
+                          value={activeTeacherName}
+                          onChange={(e) => setActiveTeacherName(e.target.value)}
+                          className="w-full text-xs p-2.5 border border-stone-300 rounded-lg"
+                        />
+                      </div>
+
+                      {(!firebaseUser ||
+                        (firebaseUser.email || '').trim().toLowerCase() !==
+                          validatedInvite.email.trim().toLowerCase()) && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div className="space-y-1">
+                            <label className="text-xs font-bold text-stone-800">Definir Senha Docente *</label>
+                            <input
+                              type="password"
+                              required
+                              minLength={6}
+                              placeholder="••••••••"
+                              value={activeTeacherPassword}
+                              onChange={(e) => setActiveTeacherPassword(e.target.value)}
+                              className="w-full text-xs p-2.5 border border-stone-300 rounded-lg"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-xs font-bold text-stone-800">Confirmar Senha *</label>
+                            <input
+                              type="password"
+                              required
+                              minLength={6}
+                              placeholder="••••••••"
+                              value={activeTeacherConfirmPassword}
+                              onChange={(e) => setActiveTeacherConfirmPassword(e.target.value)}
+                              className="w-full text-xs p-2.5 border border-stone-300 rounded-lg"
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <label className="text-xs font-bold text-stone-800">Contacto (Opcional)</label>
+                          <input
+                            type="text"
+                            value={activeTeacherPhone}
+                            onChange={(e) => setActiveTeacherPhone(e.target.value)}
+                            className="w-full text-xs p-2.5 border border-stone-300 rounded-lg font-mono"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-xs font-bold text-stone-800">Nº Mecanográfico / NUIT</label>
+                          <input
+                            type="text"
+                            placeholder="Opcional"
+                            value={activeTeacherStaffId}
+                            onChange={(e) => setActiveTeacherStaffId(e.target.value)}
+                            className="w-full text-xs p-2.5 border border-stone-300 rounded-lg font-mono"
+                          />
+                        </div>
+                      </div>
+                    </form>
+                  )}
+                </div>
+
+                <div className="shrink-0 bg-white border-t border-stone-200 px-5 sm:px-6 py-4 flex items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="px-4 py-2 border border-stone-300 text-stone-700 hover:bg-stone-50 rounded-xl text-xs font-semibold cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+
+                  {validatedInvite && !teacherAwaitingVerification && (
+                    <button
+                      type="submit"
+                      form="teacher-activation-form"
+                      disabled={isSubmittingCloud || isLoggingIn}
+                      className="px-6 py-2.5 bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white rounded-xl text-xs font-bold shadow-xs flex items-center space-x-2 cursor-pointer"
+                    >
+                      <span>{isSubmittingCloud ? 'A activar...' : 'Ativar Conta Docente'}</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
               </div>
+            )}
 
-              <div className="flex items-center space-x-3 w-full sm:w-auto">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="flex-1 sm:flex-none px-4 py-2.5 border border-stone-300 text-stone-800 hover:bg-stone-100 rounded-xl text-xs font-semibold transition cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                
-                {validatedInvite && (
+            {/* ======================================================== */}
+            {/* VIEW 4: ACESSO EXCLUSIVO DO ADMINISTRADOR */}
+            {/* ======================================================== */}
+            {mode === 'admin' && (
+              <form onSubmit={handleAdminLoginSubmit} className="p-6 space-y-4 overflow-y-auto flex-1">
+                <div className="bg-slate-900 text-slate-100 rounded-xl p-4 flex items-start space-x-3 text-xs border border-slate-800">
+                  <Lock className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <span className="font-bold block text-white">
+                      {needsBootstrap || adminConfigured === false
+                        ? 'Configuração Inicial Única do Administrador'
+                        : 'Autenticação Exclusiva com Verificação no Servidor'}
+                    </span>
+                    <span className="text-slate-300 leading-relaxed">
+                      {needsBootstrap || adminConfigured === false
+                        ? `Defina a senha administrativa inicial para ${AUTHORIZED_ADMIN_EMAIL}. Esta senha será guardada com hash criptográfico no servidor.`
+                        : 'Apenas o e-mail administrativo autorizado e a senha validada pelo servidor permitem aceder ao Painel Administrativo.'}
+                    </span>
+                  </div>
+                </div>
+
+                {adminLockSeconds > 0 && (
+                  <div className="bg-amber-50 border border-amber-300 text-amber-950 p-3 rounded-xl text-xs font-semibold">
+                    Acesso temporariamente bloqueado por segurança ({Math.ceil(adminLockSeconds / 60)} min restantes).
+                  </div>
+                )}
+
+                {errorMsg && (
+                  <div className="bg-rose-50 border border-rose-200 text-rose-800 p-3 rounded-xl text-xs flex items-center space-x-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+                    <span>{errorMsg}</span>
+                  </div>
+                )}
+
+                {infoMsg && (
+                  <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 p-3 rounded-xl text-xs flex items-center space-x-2">
+                    <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-700" />
+                    <span>{infoMsg}</span>
+                  </div>
+                )}
+
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-stone-800">E-mail Administrativo Autorizado *</label>
+                  <input
+                    type="email"
+                    required
+                    autoComplete="username"
+                    placeholder="juniormanhate2@gmail.com"
+                    value={adminEmail}
+                    onChange={(e) => setAdminEmail(e.target.value)}
+                    className="w-full text-xs p-3 border border-stone-300 rounded-xl font-mono focus:outline-hidden focus:border-slate-900"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-stone-800">
+                    {needsBootstrap || adminConfigured === false
+                      ? 'Nova Senha Administrativa Inicial *'
+                      : 'Senha Administrativa *'}
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    autoComplete="current-password"
+                    placeholder="••••••"
+                    value={adminPassword}
+                    onChange={(e) => setAdminPassword(e.target.value)}
+                    className="w-full text-xs p-3 border border-stone-300 rounded-xl focus:outline-hidden focus:border-slate-900"
+                  />
+                </div>
+
+                {(needsBootstrap || adminConfigured === false) && (
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-stone-800">
+                      Confirmar Senha Inicial *
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      placeholder="••••••"
+                      value={adminBootstrapConfirm}
+                      onChange={(e) => setAdminBootstrapConfirm(e.target.value)}
+                      className="w-full text-xs p-3 border border-stone-300 rounded-xl focus:outline-hidden focus:border-slate-900"
+                    />
+                  </div>
+                )}
+
+                <div className="pt-2 flex items-center justify-between gap-3 border-t border-stone-200">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('login');
+                      setErrorMsg(null);
+                      setInfoMsg(null);
+                    }}
+                    className="text-xs font-semibold text-stone-600 hover:text-stone-900 cursor-pointer"
+                  >
+                    ← Voltar ao acesso normal
+                  </button>
+
                   <button
                     type="submit"
-                    form="teacher-activation-form"
-                    disabled={isSubmittingCloud}
-                    className="flex-1 sm:flex-none px-7 py-3 bg-amber-600 hover:bg-amber-700 disabled:opacity-60 active:scale-[0.98] text-white rounded-xl text-sm font-bold shadow-md ring-2 ring-amber-500/30 flex items-center justify-center space-x-2 transition cursor-pointer"
+                    className="px-6 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold shadow-xs flex items-center space-x-2 cursor-pointer"
                   >
-                    <span className="text-white font-bold text-sm tracking-wide">
-                      {isSubmittingCloud ? 'A ativar no Firebase...' : 'Concluir Cadastro & Ativar Painel'}
+                    <ShieldCheck className="w-4 h-4 text-rose-400" />
+                    <span>
+                      {needsBootstrap || adminConfigured === false
+                        ? 'Configurar & Entrar'
+                        : 'Autenticar Administrador'}
                     </span>
-                    <ArrowRight className="w-4 h-4 text-white stroke-[2.5]" />
                   </button>
-                )}
-              </div>
-            </div>
-          </div>
+                </div>
+              </form>
+            )}
+          </>
         )}
-
       </div>
     </div>
   );

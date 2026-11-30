@@ -71,6 +71,16 @@
           "type": "array",
           "description": "IDs de questões marcadas para revisão (máx. 200)"
         },
+        "accountStatus": {
+          "type": "string",
+          "enum": ["ACTIVE", "SUSPENDED"],
+          "description": "Estado da conta gerido exclusivamente pelo administrador"
+        },
+        "suspensionReason": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Justificação administrativa de suspensão"
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -147,6 +157,10 @@
           "type": "array",
           "description": "Disciplinas autorizadas (1 a 10)"
         },
+        "permissions": {
+          "type": "array",
+          "description": "Permissões granulares atribuídas pelo administrador (máx. 12)"
+        },
         "status": {
           "type": "string",
           "enum": ["INVITED", "PENDING", "ACTIVE", "SUSPENDED", "REVOKED"]
@@ -205,6 +219,10 @@
           "type": "array",
           "description": "Disciplinas autorizadas (1 a 10)"
         },
+        "permissions": {
+          "type": "array",
+          "description": "Permissões granulares pré-autorizadas para o docente"
+        },
         "token": {
           "type": "string",
           "minLength": 6,
@@ -231,6 +249,10 @@
           "maxLength": 120
         },
         "expiresAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "expiresAtIso": {
           "type": "string",
           "maxLength": 64
         },

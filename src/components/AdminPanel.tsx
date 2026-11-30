@@ -6,30 +6,24 @@ import {
   FileText, 
   Building, 
   CheckCircle2, 
-  XCircle, 
   TrendingUp, 
-  Lock, 
-  Database, 
   Search, 
   PlusCircle, 
   Award, 
   Trash2, 
   AlertTriangle,
   RefreshCw,
-  FolderCheck,
   Check,
-  Mail,
   Copy,
-  Clock,
-  Eye,
   Send,
   UserCheck,
   Ban,
   UserX,
-  History,
   Edit,
-  ExternalLink,
-  KeyRound
+  KeyRound,
+  LogOut,
+  Lock,
+  Cloud
 } from 'lucide-react';
 import { 
   AdminProfile, 
@@ -39,18 +33,33 @@ import {
   TeacherInvitation,
   TeacherAccountStatus,
   Exam, 
+  Question,
   StudyManual, 
   VideoLesson, 
-  AuditLogEntry 
+  AuditLogEntry,
+  SubjectDefinition
 } from '../types';
-import { UNIVERSITIES, SUBJECTS, INITIAL_AUDIT_LOGS, INITIAL_TEACHER_INVITATIONS } from '../data/mockData';
+import {
+  UNIVERSITIES,
+  SUBJECTS,
+  INITIAL_AUDIT_LOGS,
+  INITIAL_TEACHER_INVITATIONS,
+  INITIAL_SUBJECT_DEFINITIONS
+} from '../data/mockData';
 import { useFirebase } from '../contexts/FirebaseContext';
 import {
   createInvitationInCloud,
   updateInvitationInCloud,
   updateTeacherInCloud,
+  updateStudentStatusInCloud,
   logAuditEventToCloud,
 } from '../services/firestoreSync';
+import {
+  DEFAULT_TEACHER_PERMISSIONS,
+  TEACHER_PERMISSION_LABELS,
+  generateSecureTeacherToken,
+  normalizeTeacherStatus,
+} from '../services/rbac';
 
 interface AdminPanelProps {
   admin: AdminProfile;
@@ -59,9 +68,14 @@ interface AdminPanelProps {
   examsList: Exam[];
   onDeleteExam: (examId: string) => void;
   onAddExam: (exam: Exam) => void;
+  onUpdateExam?: (exam: Exam) => void;
+  onAddQuestionToExam?: (examId: string, question: Question) => void;
+  subjectsList?: SubjectDefinition[];
+  onUpdateSubjects?: (subjects: SubjectDefinition[]) => void;
   studyManualsList: StudyManual[];
   videoLessonsList: VideoLesson[];
   onOpenSwitchRole: () => void;
+  onLogout?: () => void;
   invitations?: TeacherInvitation[];
   onUpdateInvitations?: (invites: TeacherInvitation[]) => void;
   auditLogs?: AuditLogEntry[];
@@ -75,17 +89,27 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   examsList,
   onDeleteExam,
   onAddExam,
-  studyManualsList,
-  videoLessonsList,
+  onUpdateExam,
+  onAddQuestionToExam,
+  subjectsList: externalSubjects,
+  onUpdateSubjects,
   onOpenSwitchRole,
+  onLogout,
   invitations: externalInvitations,
   onUpdateInvitations,
   auditLogs: externalAuditLogs,
   onUpdateAuditLogs
 }) => {
-  const { firebaseUser, cloudAccount } = useFirebase();
+  const {
+    firebaseUser,
+    cloudAccount,
+    adminSession,
+    changeAdminPassword,
+    signInWithGoogle,
+    isLoggingIn,
+  } = useFirebase();
   const isCloudAdmin = Boolean(firebaseUser && cloudAccount?.role === 'admin');
-  const [activeTab, setActiveTab] = useState<'overview' | 'teachers' | 'students' | 'academic' | 'audit'>('teachers');
+  const [activeTab, setActiveTab] = useState<'teachers' | 'overview' | 'students' | 'academic' | 'audit' | 'security'>('teachers');
   
   // Teacher Management Sub-Filter
   const [teacherSubFilter, setTeacherSubFilter] = useState<'ALL' | 'ACTIVE' | 'INVITED' | 'SUSPENDED' | 'REVOKED' | 'AUDIT'>('ALL');
@@ -125,13 +149,47 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   }, [externalAuditLogs]);
 
   const [searchTerm, setSearchTerm] = useState('');
+  const [studentSearch, setStudentSearch] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // New University Form State
+  // Academic Management: Universities, Subjects, Exams & Questions
   const [newUniName, setNewUniName] = useState('');
   const [newUniCode, setNewUniCode] = useState('');
   const [newUniLocation, setNewUniLocation] = useState('');
   const [universitiesList, setUniversitiesList] = useState(UNIVERSITIES);
+
+  const [subjectsState, setSubjectsState] = useState<SubjectDefinition[]>(
+    externalSubjects || INITIAL_SUBJECT_DEFINITIONS
+  );
+  useEffect(() => {
+    if (externalSubjects) setSubjectsState(externalSubjects);
+  }, [externalSubjects]);
+  const [newSubjectName, setNewSubjectName] = useState('');
+
+  // New Exam form in Admin Academic Tab
+  const [newExamTitle, setNewExamTitle] = useState('');
+  const [newExamUniCode, setNewExamUniCode] = useState<'UEM' | 'UP' | 'UniZambeze' | 'UJC' | 'UniLúrio' | 'ISRI'>('UEM');
+  const [newExamSubject, setNewExamSubject] = useState('Matemática');
+  const [newExamYear, setNewExamYear] = useState(2025);
+  const [newExamDuration, setNewExamDuration] = useState(120);
+
+  // Question Management in Admin Academic Tab
+  const [adminQExamId, setAdminQExamId] = useState<string>(() => examsList[0]?.id || '');
+  const [adminQTopic, setAdminQTopic] = useState('');
+  const [adminQDifficulty, setAdminQDifficulty] = useState<'Fácil' | 'Médio' | 'Difícil'>('Médio');
+  const [adminQStatement, setAdminQStatement] = useState('');
+  const [adminQOptA, setAdminQOptA] = useState('');
+  const [adminQOptB, setAdminQOptB] = useState('');
+  const [adminQOptC, setAdminQOptC] = useState('');
+  const [adminQOptD, setAdminQOptD] = useState('');
+  const [adminQCorrect, setAdminQCorrect] = useState<'A' | 'B' | 'C' | 'D'>('A');
+  const [adminQExplanation, setAdminQExplanation] = useState('');
+
+  // Admin Security & Password Change
+  const [currAdminPwd, setCurrAdminPwd] = useState('');
+  const [newAdminPwd, setNewAdminPwd] = useState('');
+  const [confirmAdminPwd, setConfirmAdminPwd] = useState('');
+  const [pwdFeedback, setPwdFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
   // Modal 1: Register and Invite Teacher
   const [inviteModalOpen, setInviteModalOpen] = useState(false);
@@ -139,10 +197,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [newTeacherName, setNewTeacherName] = useState('');
   const [newTeacherInstitution, setNewTeacherInstitution] = useState('Universidade Eduardo Mondlane (UEM)');
   const [newTeacherSpecialties, setNewTeacherSpecialties] = useState<string[]>(['Matemática']);
+  const [newTeacherPermissions, setNewTeacherPermissions] = useState<string[]>([...DEFAULT_TEACHER_PERMISSIONS]);
   const [inviteValidityDays, setInviteValidityDays] = useState(7);
 
   // Modal 2: Dispatched Invite Success View
   const [lastDispatchedInvite, setLastDispatchedInvite] = useState<TeacherInvitation | null>(null);
+  const [emailDispatchNote, setEmailDispatchNote] = useState<string | null>(null);
   const [copiedToken, setCopiedToken] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
@@ -151,6 +211,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [editName, setEditName] = useState('');
   const [editInstitution, setEditInstitution] = useState('');
   const [editSpecialties, setEditSpecialties] = useState<string[]>([]);
+  const [editPermissions, setEditPermissions] = useState<string[]>([...DEFAULT_TEACHER_PERMISSIONS]);
   const [editPhone, setEditPhone] = useState('');
 
   // Modal 4: Suspend Teacher Account
@@ -198,27 +259,19 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   // Helper to standardize status
   const getNormalizedStatus = (t: TeacherProfile): 'ACTIVE' | 'SUSPENDED' | 'REVOKED' | 'PENDING' | 'INVITED' => {
-    if (!t.status) return 'ACTIVE';
-    const s = t.status.toUpperCase();
-    if (s === 'ATIVO' || s === 'ACTIVE') return 'ACTIVE';
-    if (s === 'SUSPENSO' || s === 'SUSPENDED') return 'SUSPENDED';
-    if (s === 'REVOGADO' || s === 'REVOKED') return 'REVOKED';
-    if (s === 'PENDENTE' || s === 'PENDING') return 'PENDING';
-    if (s === 'INVITED') return 'INVITED';
-    return 'ACTIVE';
+    return normalizeTeacherStatus(t.status);
   };
 
   // -----------------------------------------------------------------
   // 1. REGISTAR E ENVIAR CONVITE SEGURO AO PROFESSOR
   // -----------------------------------------------------------------
-  const handleSendTeacherInvitation = (e: React.FormEvent) => {
+  const handleSendTeacherInvitation = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTeacherEmail.trim()) {
       showToast('O e-mail institucional do professor é obrigatório.');
       return;
     }
 
-    // Check if email already belongs to an existing active teacher
     const emailNorm = newTeacherEmail.trim().toLowerCase();
     const existingTeacher = teachers.find(t => t.email.toLowerCase() === emailNorm);
     if (existingTeacher) {
@@ -226,14 +279,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       return;
     }
 
-    // Generate cryptographically unique, temporary single-use token
-    const randomHex = Math.random().toString(36).substring(2, 6).toUpperCase();
-    const randomCode = Math.random().toString(36).substring(2, 6).toUpperCase();
-    const token = `MZ-PROF-${randomHex}-${randomCode}`;
+    const token = generateSecureTeacherToken();
 
     const now = new Date();
     const expiryDate = new Date();
     expiryDate.setDate(now.getDate() + inviteValidityDays);
+    expiryDate.setHours(23, 59, 59, 999);
 
     const formattedNow = 'Hoje às ' + now.toLocaleTimeString('pt-MZ', { hour: '2-digit', minute: '2-digit' });
     const formattedExpiry = expiryDate.toLocaleDateString('pt-MZ') + ' às 23:59';
@@ -247,12 +298,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       fullName: newTeacherName.trim() || undefined,
       institution: newTeacherInstitution,
       specialties: newTeacherSpecialties.length > 0 ? newTeacherSpecialties : ['Matemática'],
+      permissions: newTeacherPermissions.length > 0 ? newTeacherPermissions : [...DEFAULT_TEACHER_PERMISSIONS],
       token,
       status: 'INVITED',
       invitedByAdminEmail: admin.email,
       invitedByAdminName: admin.name,
       createdAt: formattedNow,
       expiresAt: formattedExpiry,
+      expiresAtIso: expiryDate.toISOString(),
       inviteLink
     };
 
@@ -263,7 +316,28 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       void createInvitationInCloud(newInvite, firebaseUser.uid);
     }
 
-    // Section 6: Audit log
+    setEmailDispatchNote(null);
+    if (adminSession?.token) {
+      try {
+        const res = await fetch('/api/invitations/send-email', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${adminSession.token}`,
+          },
+          body: JSON.stringify({
+            email: emailNorm,
+            inviteLink,
+            token,
+          }),
+        });
+        const data = await res.json();
+        if (data.message) setEmailDispatchNote(data.message);
+      } catch {
+        setEmailDispatchNote('Partilhe o link seguro ou o token único com o docente.');
+      }
+    }
+
     const auditEntry: AuditLogEntry = {
       id: `log-${Date.now()}`,
       timestamp: formattedNow,
@@ -283,7 +357,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     setLastDispatchedInvite(newInvite);
     setNewTeacherEmail('');
     setNewTeacherName('');
-    showToast(`Convite expedido para ${emailNorm}!`);
+    showToast(`Convite gerado para ${emailNorm}!`);
   };
 
   // -----------------------------------------------------------------
@@ -292,7 +366,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const handleResendInvitation = (inv: TeacherInvitation) => {
     const expiryDate = new Date();
     expiryDate.setDate(expiryDate.getDate() + 7);
+    expiryDate.setHours(23, 59, 59, 999);
     const formattedExpiry = expiryDate.toLocaleDateString('pt-MZ') + ' às 23:59';
+    const expiresAtIso = expiryDate.toISOString();
     const nowTime = 'Hoje às ' + new Date().toLocaleTimeString('pt-MZ', { hour: '2-digit', minute: '2-digit' });
 
     const updated = invitations.map(item => {
@@ -301,6 +377,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           ...item,
           status: 'INVITED' as const,
           expiresAt: formattedExpiry,
+          expiresAtIso,
           createdAt: nowTime
         };
       }
@@ -309,7 +386,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
     saveInvitations(updated);
     if (isCloudAdmin) {
-      void updateInvitationInCloud(inv.id, { status: 'INVITED', expiresAt: formattedExpiry });
+      void updateInvitationInCloud(inv.id, { status: 'INVITED', expiresAt: formattedExpiry, expiresAtIso });
     }
 
     const auditEntry: AuditLogEntry = {
@@ -327,7 +404,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     };
     saveAuditLog(auditEntry);
 
-    showToast(`Convite reenviado com sucesso para ${inv.email}!`);
+    showToast(`Validade do convite renovada para ${inv.email}!`);
   };
 
   // -----------------------------------------------------------------
@@ -508,6 +585,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     setEditName(t.name);
     setEditInstitution(t.institution);
     setEditSpecialties([...t.specialties]);
+    setEditPermissions(
+      Array.isArray(t.permissions) && t.permissions.length > 0
+        ? [...t.permissions]
+        : [...DEFAULT_TEACHER_PERMISSIONS]
+    );
     setEditPhone(t.phone || '+258 ');
   };
 
@@ -515,6 +597,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     e.preventDefault();
     if (!editingTeacher) return;
     const nowTime = 'Hoje às ' + new Date().toLocaleTimeString('pt-MZ', { hour: '2-digit', minute: '2-digit' });
+    const nextPermissions = editPermissions;
 
     const updatedAccounts = allAccounts.map(acc => {
       if (acc.id === editingTeacher.id && acc.role === 'teacher') {
@@ -523,6 +606,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           name: editName.trim() || editingTeacher.name,
           institution: editInstitution.trim() || editingTeacher.institution,
           specialties: editSpecialties.length > 0 ? editSpecialties : editingTeacher.specialties,
+          permissions: nextPermissions,
           phone: editPhone.trim() || editingTeacher.phone
         };
       }
@@ -535,6 +619,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         name: editName.trim() || editingTeacher.name,
         institution: editInstitution.trim() || editingTeacher.institution,
         specialties: editSpecialties.length > 0 ? editSpecialties : editingTeacher.specialties,
+        permissions: nextPermissions,
         phone: editPhone.trim() || editingTeacher.phone,
       });
     }
@@ -546,14 +631,62 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       userEmail: admin.email,
       adminResponsible: admin.email,
       affectedUserEmail: editingTeacher.email,
-      operationType: 'EDITAR_DADOS',
-      details: `Dados cadastrais de ${editingTeacher.email} atualizados pelo Administrador Geral.`,
+      operationType: 'EDITAR_DADOS_E_PERMISSÕES',
+      details: `Dados e permissões (${nextPermissions.length}) de ${editingTeacher.email} actualizados pelo Administrador.`,
       status: 'SUCESSO'
     };
     saveAuditLog(auditEntry);
 
     setEditingTeacher(null);
-    showToast('Dados do docente atualizados com sucesso!');
+    showToast('Dados e permissões do docente actualizados com sucesso!');
+  };
+
+  // -----------------------------------------------------------------
+  // 8. SUSPENDER / REATIVAR CONTA DE ALUNO
+  // -----------------------------------------------------------------
+  const handleToggleStudentStatus = (student: StudentProfile) => {
+    const currentlySuspended = student.accountStatus === 'SUSPENDED';
+    const nextStatus: 'ACTIVE' | 'SUSPENDED' = currentlySuspended ? 'ACTIVE' : 'SUSPENDED';
+    const nowTime = 'Hoje às ' + new Date().toLocaleTimeString('pt-MZ', { hour: '2-digit', minute: '2-digit' });
+
+    const updated = allAccounts.map(acc => {
+      if (acc.id === student.id && acc.role === 'student') {
+        return {
+          ...acc,
+          accountStatus: nextStatus,
+          suspensionReason: nextStatus === 'SUSPENDED' ? 'Suspenso pela administração' : undefined,
+        };
+      }
+      return acc;
+    });
+    onUpdateAccounts(updated);
+    if (isCloudAdmin) {
+      void updateStudentStatusInCloud(
+        student.id,
+        nextStatus,
+        nextStatus === 'SUSPENDED' ? 'Suspenso pela administração' : ''
+      );
+    }
+
+    saveAuditLog({
+      id: `log-${Date.now()}`,
+      timestamp: nowTime,
+      action: nextStatus === 'SUSPENDED' ? 'SUSPENSÃO_ALUNO' : 'REATIVAÇÃO_ALUNO',
+      userEmail: admin.email,
+      adminResponsible: admin.email,
+      affectedUserEmail: student.email,
+      operationType: nextStatus === 'SUSPENDED' ? 'SUSPENDER_ALUNO' : 'REATIVAR_ALUNO',
+      previousStatus: currentlySuspended ? 'SUSPENDED' : 'ACTIVE',
+      newStatus: nextStatus,
+      details: `Estado da conta do aluno ${student.name} (${student.email}) alterado para ${nextStatus}.`,
+      status: nextStatus === 'SUSPENDED' ? 'AVISO' : 'SUCESSO',
+    });
+
+    showToast(
+      nextStatus === 'SUSPENDED'
+        ? `Conta de ${student.name} suspensa.`
+        : `Conta de ${student.name} reativada.`
+    );
   };
 
   // Filtered teachers list
@@ -639,10 +772,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <span>Convidar Novo Professor</span>
               </button>
               <button
-                onClick={onOpenSwitchRole}
-                className="w-full py-2 bg-slate-700 hover:bg-slate-600 text-white rounded-lg text-xs font-medium transition cursor-pointer"
+                onClick={onLogout || onOpenSwitchRole}
+                className="w-full py-2 bg-slate-700 hover:bg-rose-800 text-white rounded-lg text-xs font-medium transition flex items-center justify-center space-x-1.5 cursor-pointer"
               >
-                Alternar Perfil de Acesso
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Terminar Sessão Admin</span>
               </button>
             </div>
           </div>
@@ -653,10 +787,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       <div className="flex items-center space-x-2 border-b border-stone-200 pb-2 overflow-x-auto text-xs font-semibold no-scrollbar font-sans">
         {[
           { id: 'teachers', label: `Gestão de Professores (${teachers.length})`, icon: Award },
+          { id: 'students', label: `Gestão de Alunos (${students.length})`, icon: Users },
+          { id: 'academic', label: `Gestão Académica (${examsList.length} Exames)`, icon: Building },
           { id: 'overview', label: 'Visão Geral & Métricas', icon: TrendingUp },
-          { id: 'students', label: `Estudantes Inscritos (${students.length})`, icon: Users },
-          { id: 'academic', label: `Instituições & Exames (${universitiesList.length})`, icon: Building },
-          { id: 'audit', label: `Auditoria & Segurança (${auditLogs.length})`, icon: ShieldCheck },
+          { id: 'audit', label: `Auditoria (${auditLogs.length})`, icon: ShieldCheck },
+          { id: 'security', label: 'Segurança & Senha', icon: Lock },
         ].map(tab => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -1151,68 +1286,424 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       {/* ======================================================== */}
       {activeTab === 'students' && (
         <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm space-y-4 font-sans">
-          <div className="flex items-center justify-between border-b border-stone-200 pb-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-stone-200 pb-3">
             <div>
-              <h3 className="font-serif font-bold text-lg text-black">Estudantes & Metas de Admissão</h3>
-              <p className="text-xs text-stone-500">Acompanhamento dos candidatos cadastrados pelo fluxo público regular.</p>
+              <h3 className="font-serif font-bold text-lg text-black">Gestão de Alunos ({students.length})</h3>
+              <p className="text-xs text-stone-500">Contas criadas pelo cadastro público exclusivo para estudantes.</p>
             </div>
-            <span className="text-xs bg-slate-100 px-3 py-1 rounded-full font-bold text-slate-800">
-              {students.length} estudantes inscritos
-            </span>
+            <div className="relative">
+              <Search className="w-4 h-4 absolute left-3 top-2.5 text-stone-400" />
+              <input
+                type="text"
+                placeholder="Pesquisar aluno por nome ou email..."
+                value={studentSearch}
+                onChange={(e) => setStudentSearch(e.target.value)}
+                className="pl-9 pr-3 py-1.5 text-xs border border-stone-300 rounded-lg w-64"
+              />
+            </div>
           </div>
 
           <div className="space-y-3">
-            {students.map(std => (
-              <div key={std.id} className="p-4 rounded-xl border border-stone-200 bg-stone-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="space-y-1">
-                  <div className="flex items-center space-x-2">
-                    <span className="font-serif font-bold text-sm text-black">{std.name}</span>
-                    <span className="bg-blue-100 text-blue-950 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase">
-                      Aluno Oficial
-                    </span>
-                  </div>
-                  <div className="text-xs text-stone-600">
-                    Foco: <strong>{std.targetCourse}</strong> ({std.targetUniversity}) · Meta: <strong>{std.targetCutoffScore} valores</strong>
-                  </div>
-                  <div className="text-[11px] text-stone-500 font-mono">
-                    {std.email} {std.phone ? `· ${std.phone}` : ''} · {std.province || 'Maputo'}
-                  </div>
-                </div>
+            {students
+              .filter(std =>
+                studentSearch.trim() === '' ||
+                std.name.toLowerCase().includes(studentSearch.toLowerCase()) ||
+                std.email.toLowerCase().includes(studentSearch.toLowerCase())
+              )
+              .map(std => {
+                const suspended = std.accountStatus === 'SUSPENDED';
+                return (
+                  <div
+                    key={std.id}
+                    className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                      suspended ? 'border-amber-300 bg-amber-50/40' : 'border-stone-200 bg-stone-50/50'
+                    }`}
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center space-x-2">
+                        <span className="font-serif font-bold text-sm text-black">{std.name}</span>
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase ${
+                          suspended ? 'bg-amber-200 text-amber-950' : 'bg-emerald-100 text-emerald-950'
+                        }`}>
+                          {suspended ? 'SUSPENSO' : 'ALUNO ACTIVO'}
+                        </span>
+                      </div>
+                      <div className="text-xs text-stone-600">
+                        Foco: <strong>{std.targetCourse}</strong> ({std.targetUniversity}) · Meta: <strong>{std.targetCutoffScore} valores</strong>
+                      </div>
+                      <div className="text-[11px] text-stone-500 font-mono">
+                        {std.email} {std.phone ? `· ${std.phone}` : ''} · {(std.enrolledSubjects || ['Matemática']).join(', ')}
+                      </div>
+                    </div>
 
-                <div className="shrink-0">
-                  <span className="text-xs bg-emerald-50 text-emerald-800 px-3 py-1 rounded-lg border border-emerald-200 font-semibold">
-                    Inscrito em: {(std.enrolledSubjects || ['Matemática']).join(', ')}
-                  </span>
-                </div>
-              </div>
-            ))}
+                    <div className="flex items-center space-x-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleStudentStatus(std)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                          suspended
+                            ? 'bg-emerald-800 hover:bg-emerald-900 text-white'
+                            : 'bg-amber-600 hover:bg-amber-700 text-white'
+                        }`}
+                      >
+                        {suspended ? 'Reativar Aluno' : 'Suspender Aluno'}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
           </div>
         </div>
       )}
 
       {/* ======================================================== */}
-      {/* TAB 4: ACADEMIC INSTITUTIONS & EXAMS */}
+      {/* TAB 4: ACADEMIC INSTITUTIONS, EXAMS, QUESTIONS & SUBJECTS */}
       {/* ======================================================== */}
       {activeTab === 'academic' && (
         <div className="space-y-6 font-sans">
+          {/* 4A. Create & Manage Exams */}
           <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm space-y-4">
-            <div className="flex items-center justify-between border-b border-stone-200 pb-3">
-              <div>
-                <h3 className="font-serif font-bold text-lg text-black">Universidades de Moçambique</h3>
-                <p className="text-xs text-stone-500">Instituições contempladas na matriz oficial de exames de admissão.</p>
+            <div className="border-b border-stone-200 pb-3">
+              <h3 className="font-serif font-bold text-lg text-black">Gestão de Exames ({examsList.length})</h3>
+              <p className="text-xs text-stone-500">Crie, publique, suspenda ou elimine exames oficiais no catálogo.</p>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!newExamTitle.trim()) return;
+                const uniObj = universitiesList.find(u => u.code === newExamUniCode) || universitiesList[0];
+                const created: Exam = {
+                  id: `exam-adm-${Date.now()}`,
+                  title: newExamTitle.trim(),
+                  university: uniObj.name,
+                  universityCode: newExamUniCode,
+                  subject: newExamSubject,
+                  year: Number(newExamYear) || 2025,
+                  durationMinutes: Number(newExamDuration) || 120,
+                  totalQuestions: 0,
+                  passingScoreSuggestion: 14.0,
+                  description: `Exame oficial criado pela administração central (${uniObj.code}).`,
+                  questions: [],
+                  authorId: admin.id,
+                  authorName: admin.name,
+                  authorInstitution: 'Administração Central Exame Master',
+                  authorEmail: admin.email,
+                  isPublished: true,
+                };
+                onAddExam(created);
+                setAdminQExamId(created.id);
+                setNewExamTitle('');
+                showToast(`Exame "${created.title}" adicionado!`);
+              }}
+              className="grid grid-cols-1 sm:grid-cols-5 gap-2.5 bg-stone-50 p-4 rounded-xl border border-stone-200"
+            >
+              <input
+                type="text"
+                required
+                placeholder="Título do Exame *"
+                value={newExamTitle}
+                onChange={(e) => setNewExamTitle(e.target.value)}
+                className="sm:col-span-2 text-xs p-2.5 border border-stone-300 rounded-lg bg-white"
+              />
+              <select
+                value={newExamUniCode}
+                onChange={(e) => setNewExamUniCode(e.target.value as any)}
+                className="text-xs p-2.5 border border-stone-300 rounded-lg bg-white"
+              >
+                {universitiesList.map(u => (
+                  <option key={u.code} value={u.code}>{u.code}</option>
+                ))}
+              </select>
+              <select
+                value={newExamSubject}
+                onChange={(e) => setNewExamSubject(e.target.value)}
+                className="text-xs p-2.5 border border-stone-300 rounded-lg bg-white"
+              >
+                {subjectsState.filter(s => s.active).map(s => (
+                  <option key={s.id} value={s.name}>{s.name}</option>
+                ))}
+              </select>
+              <div className="flex space-x-1.5">
+                <input
+                  type="number"
+                  value={newExamYear}
+                  onChange={(e) => setNewExamYear(Number(e.target.value))}
+                  className="w-20 text-xs p-2 border border-stone-300 rounded-lg bg-white font-mono"
+                />
+                <button
+                  type="submit"
+                  className="flex-1 px-3 py-2 bg-emerald-800 hover:bg-emerald-900 text-white rounded-lg text-xs font-bold cursor-pointer"
+                >
+                  + Criar Exame
+                </button>
+              </div>
+            </form>
+
+            <div className="divide-y divide-stone-200 border border-stone-200 rounded-xl overflow-hidden">
+              {examsList.map(ex => {
+                const published = ex.isPublished !== false;
+                return (
+                  <div key={ex.id} className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white hover:bg-stone-50 text-xs">
+                    <div>
+                      <div className="flex items-center space-x-2">
+                        <span className="font-bold text-stone-900">{ex.title}</span>
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                          published ? 'bg-emerald-100 text-emerald-900' : 'bg-stone-200 text-stone-700'
+                        }`}>
+                          {published ? 'Publicado' : 'Rascunho'}
+                        </span>
+                      </div>
+                      <div className="text-stone-500">
+                        {ex.universityCode} · {ex.subject} · {ex.year} · {ex.questions.length} questões
+                      </div>
+                    </div>
+                    <div className="flex items-center space-x-2">
+                      {onUpdateExam && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onUpdateExam({ ...ex, isPublished: !published });
+                            showToast(published ? 'Exame movido para rascunho.' : 'Exame publicado para os alunos.');
+                          }}
+                          className="px-3 py-1.5 border border-stone-300 hover:bg-stone-100 rounded-lg font-semibold cursor-pointer"
+                        >
+                          {published ? 'Despublicar' : 'Publicar'}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onDeleteExam(ex.id);
+                          showToast(`Exame "${ex.title}" eliminado.`);
+                        }}
+                        className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg font-semibold cursor-pointer"
+                      >
+                        Eliminar
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 4B. Admin Question Management */}
+          {onAddQuestionToExam && examsList.length > 0 && (
+            <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm space-y-4">
+              <div className="border-b border-stone-200 pb-3">
+                <h3 className="font-serif font-bold text-lg text-black">Gestão de Perguntas de Exames</h3>
+                <p className="text-xs text-stone-500">Adicione ou remova questões interactivas de qualquer exame cadastrado.</p>
+              </div>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const targetExam = examsList.find(ex => ex.id === adminQExamId) || examsList[0];
+                  if (!targetExam || !adminQStatement.trim()) return;
+                  const newQ: Question = {
+                    id: `q-adm-${Date.now()}`,
+                    examId: targetExam.id,
+                    university: targetExam.university,
+                    subject: targetExam.subject,
+                    year: targetExam.year,
+                    topic: adminQTopic.trim() || 'Geral',
+                    difficulty: adminQDifficulty,
+                    statement: adminQStatement.trim(),
+                    options: [
+                      { key: 'A', text: adminQOptA.trim() },
+                      { key: 'B', text: adminQOptB.trim() },
+                      { key: 'C', text: adminQOptC.trim() },
+                      { key: 'D', text: adminQOptD.trim() },
+                    ],
+                    correctOption: adminQCorrect,
+                    explanation: {
+                      summary: adminQExplanation.trim() || 'Resolução oficial Exame Master.',
+                      steps: adminQExplanation.trim() ? [adminQExplanation.trim()] : ['Resolução oficial Exame Master.'],
+                    },
+                  };
+                  onAddQuestionToExam(targetExam.id, newQ);
+                  setAdminQStatement('');
+                  setAdminQOptA('');
+                  setAdminQOptB('');
+                  setAdminQOptC('');
+                  setAdminQOptD('');
+                  setAdminQExplanation('');
+                  showToast('Questão adicionada ao exame!');
+                }}
+                className="space-y-3 bg-stone-50 p-4 rounded-xl border border-stone-200"
+              >
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <select
+                    value={adminQExamId || examsList[0]?.id}
+                    onChange={(e) => setAdminQExamId(e.target.value)}
+                    className="text-xs p-2.5 border border-stone-300 rounded-lg bg-white"
+                  >
+                    {examsList.map(ex => (
+                      <option key={ex.id} value={ex.id}>{ex.title} ({ex.subject})</option>
+                    ))}
+                  </select>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Tópico *"
+                    value={adminQTopic}
+                    onChange={(e) => setAdminQTopic(e.target.value)}
+                    className="text-xs p-2.5 border border-stone-300 rounded-lg bg-white"
+                  />
+                  <select
+                    value={adminQDifficulty}
+                    onChange={(e) => setAdminQDifficulty(e.target.value as any)}
+                    className="text-xs p-2.5 border border-stone-300 rounded-lg bg-white"
+                  >
+                    <option value="Fácil">Fácil</option>
+                    <option value="Médio">Médio</option>
+                    <option value="Difícil">Difícil</option>
+                  </select>
+                </div>
+                <textarea
+                  rows={2}
+                  required
+                  placeholder="Enunciado da questão *"
+                  value={adminQStatement}
+                  onChange={(e) => setAdminQStatement(e.target.value)}
+                  className="w-full text-xs p-2.5 border border-stone-300 rounded-lg bg-white resize-none"
+                />
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <input type="text" required placeholder="Opção A" value={adminQOptA} onChange={(e) => setAdminQOptA(e.target.value)} className="text-xs p-2 border border-stone-300 rounded-lg bg-white" />
+                  <input type="text" required placeholder="Opção B" value={adminQOptB} onChange={(e) => setAdminQOptB(e.target.value)} className="text-xs p-2 border border-stone-300 rounded-lg bg-white" />
+                  <input type="text" required placeholder="Opção C" value={adminQOptC} onChange={(e) => setAdminQOptC(e.target.value)} className="text-xs p-2 border border-stone-300 rounded-lg bg-white" />
+                  <input type="text" required placeholder="Opção D" value={adminQOptD} onChange={(e) => setAdminQOptD(e.target.value)} className="text-xs p-2 border border-stone-300 rounded-lg bg-white" />
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <select
+                    value={adminQCorrect}
+                    onChange={(e) => setAdminQCorrect(e.target.value as any)}
+                    className="text-xs p-2 border border-stone-300 rounded-lg bg-white font-bold"
+                  >
+                    <option value="A">Correcta: A</option>
+                    <option value="B">Correcta: B</option>
+                    <option value="C">Correcta: C</option>
+                    <option value="D">Correcta: D</option>
+                  </select>
+                  <input
+                    type="text"
+                    placeholder="Explicação / Resolução"
+                    value={adminQExplanation}
+                    onChange={(e) => setAdminQExplanation(e.target.value)}
+                    className="flex-1 text-xs p-2 border border-stone-300 rounded-lg bg-white"
+                  />
+                  <button
+                    type="submit"
+                    className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-bold cursor-pointer"
+                  >
+                    Adicionar Questão
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
+
+          {/* 4C. Subjects & Universities */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm space-y-4">
+              <div className="border-b border-stone-200 pb-3">
+                <h3 className="font-serif font-bold text-lg text-black">Gestão de Disciplinas ({subjectsState.length})</h3>
+                <p className="text-xs text-stone-500">Disciplinas disponíveis para exames e inscrição dos alunos.</p>
+              </div>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!newSubjectName.trim()) return;
+                  const next: SubjectDefinition[] = [
+                    ...subjectsState,
+                    { id: `sub-${Date.now()}`, name: newSubjectName.trim(), active: true },
+                  ];
+                  setSubjectsState(next);
+                  onUpdateSubjects?.(next);
+                  setNewSubjectName('');
+                  showToast('Disciplina adicionada!');
+                }}
+                className="flex space-x-2"
+              >
+                <input
+                  type="text"
+                  placeholder="Nova disciplina (ex: Filosofia)"
+                  value={newSubjectName}
+                  onChange={(e) => setNewSubjectName(e.target.value)}
+                  className="flex-1 text-xs p-2.5 border border-stone-300 rounded-lg"
+                />
+                <button type="submit" className="px-4 py-2 bg-emerald-800 text-white rounded-lg text-xs font-bold cursor-pointer">
+                  Adicionar
+                </button>
+              </form>
+              <div className="flex flex-wrap gap-2">
+                {subjectsState.map(sub => (
+                  <div
+                    key={sub.id}
+                    className={`px-3 py-1.5 rounded-lg border text-xs flex items-center space-x-2 ${
+                      sub.active ? 'bg-emerald-50 border-emerald-200 text-emerald-950' : 'bg-stone-100 border-stone-200 text-stone-500'
+                    }`}
+                  >
+                    <span className="font-semibold">{sub.name}</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = subjectsState.map(s => s.id === sub.id ? { ...s, active: !s.active } : s);
+                        setSubjectsState(next);
+                        onUpdateSubjects?.(next);
+                      }}
+                      className="text-[10px] underline cursor-pointer"
+                    >
+                      {sub.active ? 'Desactivar' : 'Activar'}
+                    </button>
+                  </div>
+                ))}
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {universitiesList.map(uni => (
-                <div key={uni.code} className="p-4 rounded-xl border border-stone-200 bg-stone-50/60 space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="font-serif font-bold text-sm text-black">{uni.name}</span>
-                    <span className="font-mono text-xs font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded">{uni.code}</span>
-                  </div>
-                  <p className="text-xs text-stone-600">{uni.location}</p>
+            <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm space-y-4">
+              <div className="border-b border-stone-200 pb-3">
+                <h3 className="font-serif font-bold text-lg text-black">Universidades de Moçambique ({universitiesList.length})</h3>
+                <p className="text-xs text-stone-500">Instituições contempladas na matriz oficial.</p>
+              </div>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!newUniName.trim() || !newUniCode.trim()) return;
+                  setUniversitiesList(prev => [
+                    ...prev,
+                    {
+                      code: newUniCode.trim().toUpperCase(),
+                      name: newUniName.trim(),
+                      location: newUniLocation.trim() || 'Moçambique',
+                    } as any,
+                  ]);
+                  setNewUniName('');
+                  setNewUniCode('');
+                  setNewUniLocation('');
+                  showToast('Instituição registada!');
+                }}
+                className="grid grid-cols-3 gap-2"
+              >
+                <input type="text" placeholder="Sigla (ex: USTM)" value={newUniCode} onChange={(e) => setNewUniCode(e.target.value)} className="text-xs p-2 border border-stone-300 rounded-lg" />
+                <input type="text" placeholder="Nome da Instituição" value={newUniName} onChange={(e) => setNewUniName(e.target.value)} className="text-xs p-2 border border-stone-300 rounded-lg" />
+                <div className="flex space-x-1">
+                  <input type="text" placeholder="Cidade" value={newUniLocation} onChange={(e) => setNewUniLocation(e.target.value)} className="w-full text-xs p-2 border border-stone-300 rounded-lg" />
+                  <button type="submit" className="px-3 py-2 bg-slate-900 text-white rounded-lg text-xs font-bold cursor-pointer">+</button>
                 </div>
-              ))}
+              </form>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-60 overflow-y-auto">
+                {universitiesList.map(uni => (
+                  <div key={uni.code} className="p-3 rounded-xl border border-stone-200 bg-stone-50/60 space-y-0.5">
+                    <div className="flex items-center justify-between">
+                      <span className="font-serif font-bold text-xs text-black">{uni.name}</span>
+                      <span className="font-mono text-[10px] font-bold text-emerald-800 bg-emerald-100 px-1.5 py-0.5 rounded">{uni.code}</span>
+                    </div>
+                    <p className="text-[11px] text-stone-600">{uni.location}</p>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         </div>
@@ -1254,6 +1745,136 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 </div>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* TAB 6: SEGURANÇA, ALTERAÇÃO DE SENHA ADMIN & CLOUD SYNC */}
+      {/* ======================================================== */}
+      {activeTab === 'security' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 font-sans">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setPwdFeedback(null);
+              if (newAdminPwd.length < 6) {
+                setPwdFeedback({ ok: false, text: 'A nova senha deve ter pelo menos 6 caracteres.' });
+                return;
+              }
+              if (newAdminPwd !== confirmAdminPwd) {
+                setPwdFeedback({ ok: false, text: 'A confirmação da nova senha não coincide.' });
+                return;
+              }
+              const res = await changeAdminPassword(currAdminPwd, newAdminPwd);
+              setPwdFeedback({ ok: res.ok, text: res.message });
+              if (res.ok) {
+                setCurrAdminPwd('');
+                setNewAdminPwd('');
+                setConfirmAdminPwd('');
+                saveAuditLog({
+                  id: `log-${Date.now()}`,
+                  timestamp: 'Hoje às ' + new Date().toLocaleTimeString('pt-MZ', { hour: '2-digit', minute: '2-digit' }),
+                  action: 'ALTERAÇÃO_SENHA_ADMINISTRADOR',
+                  userEmail: admin.email,
+                  adminResponsible: admin.email,
+                  details: 'Senha exclusiva do administrador alterada com sucesso no servidor.',
+                  status: 'SEGURANÇA',
+                });
+              }
+            }}
+            className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm space-y-4"
+          >
+            <div className="border-b border-stone-200 pb-3">
+              <h3 className="font-serif font-bold text-lg text-black">Alterar Senha do Administrador</h3>
+              <p className="text-xs text-stone-500">
+                A nova senha é encriptada com scrypt no servidor e substitui a senha inicial imediatamente.
+              </p>
+            </div>
+
+            {pwdFeedback && (
+              <div className={`p-3 rounded-xl text-xs border ${
+                pwdFeedback.ok ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-rose-50 border-rose-200 text-rose-800'
+              }`}>
+                {pwdFeedback.text}
+              </div>
+            )}
+
+            <div className="space-y-1">
+              <label className="text-xs font-bold text-stone-800">Senha Actual *</label>
+              <input
+                type="password"
+                required
+                value={currAdminPwd}
+                onChange={(e) => setCurrAdminPwd(e.target.value)}
+                className="w-full text-xs p-2.5 border border-stone-300 rounded-xl"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-bold text-stone-800">Nova Senha * (mín. 6 caracteres)</label>
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={newAdminPwd}
+                onChange={(e) => setNewAdminPwd(e.target.value)}
+                className="w-full text-xs p-2.5 border border-stone-300 rounded-xl"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-bold text-stone-800">Confirmar Nova Senha *</label>
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={confirmAdminPwd}
+                onChange={(e) => setConfirmAdminPwd(e.target.value)}
+                className="w-full text-xs p-2.5 border border-stone-300 rounded-xl"
+              />
+            </div>
+
+            <button
+              type="submit"
+              className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold cursor-pointer"
+            >
+              Guardar Nova Senha Administrativa
+            </button>
+          </form>
+
+          <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm space-y-4">
+            <div className="border-b border-stone-200 pb-3">
+              <h3 className="font-serif font-bold text-lg text-black">Sincronização Firestore (Nuvem)</h3>
+              <p className="text-xs text-stone-500">
+                Conecte a sessão Google de {admin.email} para sincronizar convites, docentes e auditoria directamente no Firestore.
+              </p>
+            </div>
+
+            <div className="p-4 rounded-xl bg-stone-50 border border-stone-200 text-xs space-y-2">
+              <div>
+                <span className="text-stone-500">Sessão Servidor (Bearer): </span>
+                <strong className="text-emerald-800">{adminSession ? 'Activa em Memória' : 'Inactiva'}</strong>
+              </div>
+              <div>
+                <span className="text-stone-500">Sessão Firebase Firestore: </span>
+                <strong className={isCloudAdmin ? 'text-emerald-800' : 'text-amber-700'}>
+                  {isCloudAdmin ? `Sincronizado (${firebaseUser?.email})` : 'Apenas sessão local/servidor'}
+                </strong>
+              </div>
+            </div>
+
+            {!isCloudAdmin && (
+              <button
+                type="button"
+                disabled={isLoggingIn}
+                onClick={() => void signInWithGoogle()}
+                className="w-full py-2.5 bg-emerald-800 hover:bg-emerald-900 text-white rounded-xl text-xs font-bold flex items-center justify-center space-x-2 cursor-pointer"
+              >
+                <Cloud className="w-4 h-4" />
+                <span>{isLoggingIn ? 'A conectar...' : 'Ligar Conta Google Admin ao Firestore'}</span>
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -1348,6 +1969,32 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           className="rounded text-emerald-800"
                         />
                         <span className="text-stone-800">{sub}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-stone-800">Permissões Pedagógicas Autorizadas</label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                  {(Object.keys(TEACHER_PERMISSION_LABELS) as Array<keyof typeof TEACHER_PERMISSION_LABELS>).map(permKey => {
+                    const checked = newTeacherPermissions.includes(permKey);
+                    return (
+                      <label key={permKey} className="flex items-center space-x-2 p-2 border rounded-lg cursor-pointer hover:bg-stone-50">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => {
+                            if (checked) {
+                              setNewTeacherPermissions(newTeacherPermissions.filter(p => p !== permKey));
+                            } else {
+                              setNewTeacherPermissions([...newTeacherPermissions, permKey]);
+                            }
+                          }}
+                          className="rounded text-emerald-800"
+                        />
+                        <span className="text-stone-800">{TEACHER_PERMISSION_LABELS[permKey]}</span>
                       </label>
                     );
                   })}
@@ -1459,6 +2106,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               <div className="text-[11px] text-stone-500">
                 Válido até: <strong>{lastDispatchedInvite.expiresAt}</strong>. Quando o professor ativar a conta com este token, o perfil será promovido para <strong>teacher</strong> e o status para <strong>ACTIVE</strong>.
               </div>
+
+              {emailDispatchNote && (
+                <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-[11px] text-amber-950">
+                  {emailDispatchNote}
+                </div>
+              )}
             </div>
 
             <div className="pt-2">
@@ -1548,6 +2201,32 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           className="rounded text-emerald-800"
                         />
                         <span className="text-stone-800">{sub}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-stone-800">Permissões Activas do Professor</label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                  {(Object.keys(TEACHER_PERMISSION_LABELS) as Array<keyof typeof TEACHER_PERMISSION_LABELS>).map(permKey => {
+                    const checked = editPermissions.includes(permKey);
+                    return (
+                      <label key={permKey} className="flex items-center space-x-2 p-2 border rounded-lg cursor-pointer hover:bg-stone-50">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => {
+                            if (checked) {
+                              setEditPermissions(editPermissions.filter(p => p !== permKey));
+                            } else {
+                              setEditPermissions([...editPermissions, permKey]);
+                            }
+                          }}
+                          className="rounded text-emerald-800"
+                        />
+                        <span className="text-stone-800">{TEACHER_PERMISSION_LABELS[permKey]}</span>
                       </label>
                     );
                   })}

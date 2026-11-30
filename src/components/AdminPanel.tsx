@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   ShieldCheck, 
   Users, 
@@ -44,6 +44,13 @@ import {
   AuditLogEntry 
 } from '../types';
 import { UNIVERSITIES, SUBJECTS, INITIAL_AUDIT_LOGS, INITIAL_TEACHER_INVITATIONS } from '../data/mockData';
+import { useFirebase } from '../contexts/FirebaseContext';
+import {
+  createInvitationInCloud,
+  updateInvitationInCloud,
+  updateTeacherInCloud,
+  logAuditEventToCloud,
+} from '../services/firestoreSync';
 
 interface AdminPanelProps {
   admin: AdminProfile;
@@ -76,13 +83,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   auditLogs: externalAuditLogs,
   onUpdateAuditLogs
 }) => {
+  const { firebaseUser, cloudAccount } = useFirebase();
+  const isCloudAdmin = Boolean(firebaseUser && cloudAccount?.role === 'admin');
   const [activeTab, setActiveTab] = useState<'overview' | 'teachers' | 'students' | 'academic' | 'audit'>('teachers');
   
   // Teacher Management Sub-Filter
   const [teacherSubFilter, setTeacherSubFilter] = useState<'ALL' | 'ACTIVE' | 'INVITED' | 'SUSPENDED' | 'REVOKED' | 'AUDIT'>('ALL');
 
-  // Invitations State (synced with localStorage)
+  // Invitations State (synced with localStorage & Firestore)
   const [invitations, setInvitations] = useState<TeacherInvitation[]>(() => {
+    if (externalInvitations) return externalInvitations;
     try {
       const saved = localStorage.getItem('em_teacher_invitations');
       return saved ? JSON.parse(saved) : INITIAL_TEACHER_INVITATIONS;
@@ -91,8 +101,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     }
   });
 
-  // Audit Logs State (synced with localStorage)
+  // Audit Logs State (synced with localStorage & Firestore)
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>(() => {
+    if (externalAuditLogs) return externalAuditLogs;
     try {
       const saved = localStorage.getItem('em_system_audit_logs');
       return saved ? JSON.parse(saved) : INITIAL_AUDIT_LOGS;
@@ -100,6 +111,18 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       return INITIAL_AUDIT_LOGS;
     }
   });
+
+  useEffect(() => {
+    if (externalInvitations) {
+      setInvitations(externalInvitations);
+    }
+  }, [externalInvitations]);
+
+  useEffect(() => {
+    if (externalAuditLogs) {
+      setAuditLogs(externalAuditLogs);
+    }
+  }, [externalAuditLogs]);
 
   const [searchTerm, setSearchTerm] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -152,6 +175,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     }
     if (onUpdateAuditLogs) {
       onUpdateAuditLogs(updated);
+    }
+    if (isCloudAdmin && firebaseUser) {
+      void logAuditEventToCloud(entry, firebaseUser.uid);
     }
   };
 
@@ -233,6 +259,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     const updatedInvites = [newInvite, ...invitations.filter(i => i.email !== emailNorm)];
     saveInvitations(updatedInvites);
 
+    if (isCloudAdmin && firebaseUser) {
+      void createInvitationInCloud(newInvite, firebaseUser.uid);
+    }
+
     // Section 6: Audit log
     const auditEntry: AuditLogEntry = {
       id: `log-${Date.now()}`,
@@ -278,6 +308,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     });
 
     saveInvitations(updated);
+    if (isCloudAdmin) {
+      void updateInvitationInCloud(inv.id, { status: 'INVITED', expiresAt: formattedExpiry });
+    }
 
     const auditEntry: AuditLogEntry = {
       id: `log-${Date.now()}`,
@@ -309,6 +342,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       return item;
     });
     saveInvitations(updated);
+    if (isCloudAdmin) {
+      void updateInvitationInCloud(inv.id, { status: 'REVOKED' });
+    }
 
     const auditEntry: AuditLogEntry = {
       id: `log-${Date.now()}`,
@@ -349,6 +385,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     });
 
     onUpdateAccounts(updatedAccounts);
+    if (isCloudAdmin) {
+      void updateTeacherInCloud(suspendingTeacher.id, {
+        status: 'SUSPENDED',
+        suspensionReason: suspensionReason.trim() || 'Suspensão administrativa para validação de credenciais pedagógicas.',
+      });
+    }
 
     const auditEntry: AuditLogEntry = {
       id: `log-${Date.now()}`,
@@ -390,6 +432,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     });
 
     onUpdateAccounts(updatedAccounts);
+    if (isCloudAdmin) {
+      void updateTeacherInCloud(teacher.id, {
+        status: 'ACTIVE',
+        suspensionReason: '',
+      });
+    }
 
     const auditEntry: AuditLogEntry = {
       id: `log-${Date.now()}`,
@@ -429,6 +477,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     });
 
     onUpdateAccounts(updatedAccounts);
+    if (isCloudAdmin) {
+      void updateTeacherInCloud(revokingTeacher.id, { status: 'REVOKED' });
+    }
 
     const auditEntry: AuditLogEntry = {
       id: `log-${Date.now()}`,
@@ -479,6 +530,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     });
 
     onUpdateAccounts(updatedAccounts);
+    if (isCloudAdmin) {
+      void updateTeacherInCloud(editingTeacher.id, {
+        name: editName.trim() || editingTeacher.name,
+        institution: editInstitution.trim() || editingTeacher.institution,
+        specialties: editSpecialties.length > 0 ? editSpecialties : editingTeacher.specialties,
+        phone: editPhone.trim() || editingTeacher.phone,
+      });
+    }
 
     const auditEntry: AuditLogEntry = {
       id: `log-${Date.now()}`,

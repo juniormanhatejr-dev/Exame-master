@@ -1,0 +1,795 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Perfil privado de utilizador do Exame Master (estudante, docente autorizado ou administrador).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["student", "teacher", "admin"],
+          "description": "Perfil RBAC do utilizador; registo público permite apenas student"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Nome completo do utilizador"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 160,
+          "description": "E-mail autenticado"
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Contacto telefónico opcional"
+        },
+        "targetUniversity": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Universidade alvo em Moçambique"
+        },
+        "targetCourse": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Curso pretendido"
+        },
+        "targetYear": {
+          "type": "number",
+          "description": "Ano previsto do exame de admissão"
+        },
+        "targetCutoffScore": {
+          "type": "number",
+          "description": "Meta de pontuação (0 a 20 valores)"
+        },
+        "secondarySchool": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Escola secundária de origem"
+        },
+        "province": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Província de residência"
+        },
+        "enrolledSubjects": {
+          "type": "array",
+          "description": "Disciplinas seleccionadas pelo estudante (máx. 12)"
+        },
+        "bookmarkedIds": {
+          "type": "array",
+          "description": "IDs de questões marcadas para revisão (máx. 200)"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Carimbo temporal de criação no servidor"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Carimbo temporal da última actualização no servidor"
+        }
+      },
+      "required": ["uid", "role", "name", "email", "createdAt", "updatedAt"]
+    },
+    "Admin": {
+      "title": "Admin",
+      "description": "Registo de administrador autorizado na base de dados.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "name", "createdAt"]
+    },
+    "Teacher": {
+      "title": "Teacher",
+      "description": "Perfil de docente autorizado com controlo de estado administrativo.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["teacher"]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "institution": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "specialties": {
+          "type": "array",
+          "description": "Disciplinas autorizadas (1 a 10)"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["INVITED", "PENDING", "ACTIVE", "SUSPENDED", "REVOKED"]
+        },
+        "invitedBy": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "invitationId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "suspensionReason": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "role", "name", "email", "institution", "specialties", "status", "createdAt", "updatedAt"]
+    },
+    "TeacherInvitation": {
+      "title": "TeacherInvitation",
+      "description": "Convite administrativo de utilização única para activação de docente.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "fullName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "institution": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "specialties": {
+          "type": "array",
+          "description": "Disciplinas autorizadas (1 a 10)"
+        },
+        "token": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 64,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["INVITED", "PENDING", "USED", "EXPIRED", "REVOKED"]
+        },
+        "invitedByAdminUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "invitedByAdminEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "invitedByAdminName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "expiresAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "usedByUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "email", "institution", "specialties", "token", "status", "invitedByAdminUid", "invitedByAdminEmail", "createdAt", "updatedAt"]
+    },
+    "Exam": {
+      "title": "Exam",
+      "description": "Prova oficial ou simulado publicado por docente activo ou administrador.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "university": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "universityCode": {
+          "type": "string",
+          "enum": ["UEM", "UP", "UniZambeze", "UJC", "UniLúrio", "UniPúnguè", "UniRovuma", "ISRI"]
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "year": {
+          "type": "number"
+        },
+        "durationMinutes": {
+          "type": "number"
+        },
+        "totalQuestions": {
+          "type": "number"
+        },
+        "passingScoreSuggestion": {
+          "type": "number"
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1200
+        },
+        "questions": {
+          "type": "array",
+          "description": "Questões estruturadas da prova (máx. 80)"
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "authorInstitution": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "title", "university", "universityCode", "subject", "year", "durationMinutes", "totalQuestions", "passingScoreSuggestion", "description", "questions", "authorId", "createdAt", "updatedAt"]
+    },
+    "StudyManual": {
+      "title": "StudyManual",
+      "description": "Manual de estudo e síntese teórica publicado por docente activo.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "universityFocus": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "readTimeMinutes": {
+          "type": "number"
+        },
+        "chapters": {
+          "type": "array",
+          "description": "Capítulos do manual (1 a 30)"
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "subject", "title", "universityFocus", "readTimeMinutes", "chapters", "authorId", "createdAt", "updatedAt"]
+    },
+    "VideoLesson": {
+      "title": "VideoLesson",
+      "description": "Videoaula explicativa associada a um tópico de exame.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "instructor": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "institution": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "duration": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1200
+        },
+        "videoUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "topicsCovered": {
+          "type": "array"
+        },
+        "chapters": {
+          "type": "array"
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "title", "subject", "instructor", "institution", "duration", "description", "videoUrl", "topicsCovered", "chapters", "authorId", "createdAt", "updatedAt"]
+    },
+    "ExamAttempt": {
+      "title": "ExamAttempt",
+      "description": "Registo privado de tentativa e nota obtida num simulado pelo estudante.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "examId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "examTitle": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "university": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "subject": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "score": {
+          "type": "number"
+        },
+        "percentage": {
+          "type": "number"
+        },
+        "correctCount": {
+          "type": "number"
+        },
+        "wrongCount": {
+          "type": "number"
+        },
+        "unansweredCount": {
+          "type": "number"
+        },
+        "totalQuestions": {
+          "type": "number"
+        },
+        "timeSpentSeconds": {
+          "type": "number"
+        },
+        "answers": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "studentId", "examId", "examTitle", "university", "subject", "date", "score", "percentage", "correctCount", "wrongCount", "unansweredCount", "totalQuestions", "timeSpentSeconds", "answers", "createdAt"]
+    },
+    "TeacherEvaluation": {
+      "title": "TeacherEvaluation",
+      "description": "Avaliação pedagógica emitida por docente activo para um estudante.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "teacherId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "teacherName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "teacherInstitution": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "studentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "subject": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "scoreValores": {
+          "type": "number"
+        },
+        "qualitativeAssessment": {
+          "type": "string",
+          "enum": ["Excelente", "Bom", "Suficiente", "Necessita Apoio", "Insuficiente"]
+        },
+        "feedbackComment": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 1000
+        },
+        "suggestedAction": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "teacherId", "teacherName", "teacherInstitution", "studentId", "studentName", "subject", "date", "scoreValores", "qualitativeAssessment", "feedbackComment", "suggestedAction", "createdAt", "updatedAt"]
+    },
+    "AcademicMessage": {
+      "title": "AcademicMessage",
+      "description": "Mensagem académica privada entre estudante e docente.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "subject": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "studentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "teacherId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "teacherName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "senderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderRole": {
+          "type": "string",
+          "enum": ["student", "teacher"]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1500
+        },
+        "timestamp": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "subject", "studentId", "studentName", "teacherId", "teacherName", "senderId", "senderRole", "message", "timestamp", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Registo imutável de auditoria administrativa e de segurança.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "timestamp": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "action": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "userEmail": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "details": {
+          "type": "string",
+          "maxLength": 800
+        },
+        "status": {
+          "type": "string",
+          "enum": ["SUCESSO", "AVISO", "SEGURANÇA"]
+        },
+        "adminResponsible": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "affectedUserEmail": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "operationType": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "previousStatus": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "newStatus": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "actorUid", "timestamp", "action", "userEmail", "details", "status", "createdAt"]
+    },
+    "StudentEnrollment": {
+      "title": "StudentEnrollment",
+      "description": "Resumo académico não-sensível de disciplinas inscritas pelo estudante (sem PII).",
+      "type": "object",
+      "properties": {
+        "studentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "targetUniversity": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "targetCourse": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "enrolledSubjects": {
+          "type": "array",
+          "description": "Disciplinas inscritas pelo estudante"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["studentId", "name", "enrolledSubjects", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Perfis de utilizadores autenticados e dados privados (PII isolada ao titular e administrador)"
+    },
+    "/student_enrollments/{studentId}": {
+      "schema": { "$ref": "#/entities/StudentEnrollment" },
+      "description": "Inscrições académicas por disciplina acessíveis a docentes activos sem exposição de PII"
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/Admin" },
+      "description": "Lista de administradores autorizados"
+    },
+    "/teachers/{teacherId}": {
+      "schema": { "$ref": "#/entities/Teacher" },
+      "description": "Docentes registados e respectivo estado administrativo"
+    },
+    "/invitations/{invitationId}": {
+      "schema": { "$ref": "#/entities/TeacherInvitation" },
+      "description": "Convites únicos emitidos pela administração para docentes"
+    },
+    "/exams/{examId}": {
+      "schema": { "$ref": "#/entities/Exam" },
+      "description": "Provas oficiais e simulados publicados"
+    },
+    "/manuals/{manualId}": {
+      "schema": { "$ref": "#/entities/StudyManual" },
+      "description": "Manuais de estudo publicados"
+    },
+    "/videoLessons/{videoId}": {
+      "schema": { "$ref": "#/entities/VideoLesson" },
+      "description": "Videoaulas explicativas"
+    },
+    "/attempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/ExamAttempt" },
+      "description": "Tentativas e notas privadas de simulados por estudante"
+    },
+    "/evaluations/{evalId}": {
+      "schema": { "$ref": "#/entities/TeacherEvaluation" },
+      "description": "Avaliações pedagógicas de docentes para estudantes"
+    },
+    "/academic_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/AcademicMessage" },
+      "description": "Mensagens de tira-dúvidas entre estudante e docente"
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Logs imutáveis de auditoria do sistema"
+    }
+  }
+}

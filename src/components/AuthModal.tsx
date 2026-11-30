@@ -37,8 +37,17 @@ import {
   AlertCircle,
   Building,
   Mail,
-  Phone
+  Phone,
+  LogOut,
+  Cloud
 } from 'lucide-react';
+import { useFirebase } from '../contexts/FirebaseContext';
+import {
+  acceptTeacherInvitationAtomically,
+  fetchInvitedTeacherTokensForEmail,
+  logAuditEventToCloud,
+  syncStudentProfileToCloud,
+} from '../services/firestoreSync';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -57,7 +66,19 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   initialRole = 'student',
   initialInviteToken
 }) => {
+  const {
+    firebaseUser,
+    cloudAccount,
+    isLoggingIn,
+    authError,
+    signInWithGoogle,
+    signOutFirebase,
+    refreshCloudProfile,
+    clearAuthError,
+  } = useFirebase();
   const [mode, setMode] = useState<'register' | 'accept_invite' | 'switch'>('register');
+  const [isValidatingCloudToken, setIsValidatingCloudToken] = useState(false);
+  const [isSubmittingCloud, setIsSubmittingCloud] = useState(false);
 
   // List of all registered accounts (synced with localStorage)
   const [allAccounts, setAllAccounts] = useState<UserAccount[]>(() => {
@@ -117,9 +138,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     if (initialInviteToken && initialInviteToken.trim()) {
       setMode('accept_invite');
       setInviteTokenInput(initialInviteToken.trim());
-      validateToken(initialInviteToken.trim());
+      void validateToken(initialInviteToken.trim());
     }
   }, [initialInviteToken, isOpen]);
+
+  // Pre-fill Google account email/name when authenticated
+  useEffect(() => {
+    if (firebaseUser) {
+      if (firebaseUser.displayName && !studentName) {
+        setStudentName(firebaseUser.displayName);
+      }
+      if (firebaseUser.email && !studentEmail) {
+        setStudentEmail(firebaseUser.email);
+      }
+    }
+  }, [firebaseUser, isOpen]);
 
   if (!isOpen) return null;
 
@@ -148,26 +181,31 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   // -----------------------------------------------------------------
   // SUBMIT PUBLIC STUDENT REGISTRATION
   // -----------------------------------------------------------------
-  const handleStudentSubmit = (e: React.FormEvent) => {
+  const handleStudentSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
 
-    if (!studentName.trim() || !studentEmail.trim() || !studentCourse.trim()) {
+    if (!studentName.trim() || (!firebaseUser && !studentEmail.trim()) || !studentCourse.trim()) {
       setErrorMsg('Por favor preencha o Nome, E-mail e Curso Pretendido.');
       return;
     }
 
-    if (studentPassword && studentConfirmPassword && studentPassword !== studentConfirmPassword) {
+    if (!firebaseUser && studentPassword && studentConfirmPassword && studentPassword !== studentConfirmPassword) {
       setErrorMsg('As palavras-passe introduzidas não coincidem.');
       return;
     }
 
+    const effectiveId = firebaseUser ? firebaseUser.uid : `std-${Date.now()}`;
+    const effectiveEmail = firebaseUser?.email
+      ? firebaseUser.email.toLowerCase()
+      : studentEmail.trim().toLowerCase();
+
     // Regra: Registo público SEMPRE student
     const newStudent: StudentProfile = {
       role: 'student',
-      id: `std-${Date.now()}`,
+      id: effectiveId,
       name: studentName.trim(),
-      email: studentEmail.trim().toLowerCase(),
+      email: effectiveEmail,
       phone: studentPhone.trim(),
       targetUniversity: studentUniversity,
       targetCourse: studentCourse.trim(),
@@ -178,6 +216,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       enrolledSubjects: studentSubjects.length > 0 ? studentSubjects : ['Matemática']
     };
 
+    if (firebaseUser) {
+      try {
+        setIsSubmittingCloud(true);
+        await syncStudentProfileToCloud(newStudent);
+        await refreshCloudProfile();
+      } catch (err) {
+        console.error('Erro ao gravar perfil de estudante no Firestore:', err);
+        setErrorMsg('Erro ao guardar perfil na nuvem. Verifique a sua ligação e tente novamente.');
+        setIsSubmittingCloud(false);
+        return;
+      } finally {
+        setIsSubmittingCloud(false);
+      }
+    }
+
     saveAccountToList(newStudent);
     onLogin(newStudent);
     onClose();
@@ -186,7 +239,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   // -----------------------------------------------------------------
   // VALIDATE TEACHER INVITATION TOKEN
   // -----------------------------------------------------------------
-  const validateToken = (tokenToTest: string) => {
+  const validateToken = async (tokenToTest: string) => {
     setInviteTokenError(null);
     setValidatedInvite(null);
 
@@ -196,7 +249,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       return;
     }
 
-    // Fetch fresh invitations from localStorage
+    // Fetch fresh invitations from localStorage + Firestore (if signed in)
     let currentInvites = invitations;
     try {
       const saved = localStorage.getItem('em_teacher_invitations');
@@ -205,10 +258,32 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       console.error(e);
     }
 
+    if (firebaseUser?.email) {
+      try {
+        setIsValidatingCloudToken(true);
+        const cloudInvites = await fetchInvitedTeacherTokensForEmail(firebaseUser.email);
+        if (cloudInvites.length > 0) {
+          const cloudIds = new Set(cloudInvites.map((c) => c.id));
+          currentInvites = [
+            ...cloudInvites,
+            ...currentInvites.filter((c) => !cloudIds.has(c.id)),
+          ];
+        }
+      } catch (err) {
+        console.error('Falha ao consultar convites no Firestore:', err);
+      } finally {
+        setIsValidatingCloudToken(false);
+      }
+    }
+
     const matched = currentInvites.find(i => i.token.trim().toUpperCase() === clean);
 
     if (!matched) {
-      setInviteTokenError('Token de convite não encontrado. Verifique o código recebido ou contacte a administração central.');
+      setInviteTokenError(
+        firebaseUser
+          ? 'Token de convite não encontrado para o e-mail Google autenticado. Verifique o código ou contacte o administrador.'
+          : 'Token de convite não encontrado localmente. Se recebeu um convite oficial na nuvem, inicie sessão com Google primeiro.'
+      );
       return;
     }
 
@@ -232,7 +307,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   // -----------------------------------------------------------------
   // SUBMIT TEACHER ACTIVATION WITH VALIDATED INVITATION
   // -----------------------------------------------------------------
-  const handleTeacherActivationSubmit = (e: React.FormEvent) => {
+  const handleTeacherActivationSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
 
@@ -246,7 +321,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       return;
     }
 
-    if (activeTeacherPassword && activeTeacherConfirmPassword && activeTeacherPassword !== activeTeacherConfirmPassword) {
+    if (!firebaseUser && activeTeacherPassword && activeTeacherConfirmPassword && activeTeacherPassword !== activeTeacherConfirmPassword) {
       setErrorMsg('As palavras-passe introduzidas não coincidem.');
       return;
     }
@@ -255,7 +330,57 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     const formattedDate = now.toLocaleDateString('pt-MZ');
     const formattedNow = 'Hoje às ' + now.toLocaleTimeString('pt-MZ', { hour: '2-digit', minute: '2-digit' });
 
-    // 1. Create Teacher Profile with ACTIVE status
+    if (firebaseUser) {
+      const signedEmail = (firebaseUser.email || '').trim().toLowerCase();
+      if (signedEmail !== validatedInvite.email.trim().toLowerCase()) {
+        setErrorMsg(
+          `Este convite pertence ao e-mail ${validatedInvite.email}, mas está autenticado como ${firebaseUser.email}. Inicie sessão com a conta Google correspondente.`
+        );
+        return;
+      }
+
+      try {
+        setIsSubmittingCloud(true);
+        const activatedTeacher = await acceptTeacherInvitationAtomically({
+          firebaseUser,
+          invitation: validatedInvite,
+          teacherName: activeTeacherName.trim(),
+          phone: activeTeacherPhone.trim(),
+          staffId: activeTeacherStaffId.trim() || undefined,
+        });
+
+        await logAuditEventToCloud(
+          {
+            id: `log-${Date.now()}`,
+            timestamp: formattedNow,
+            action: 'ATIVAÇÃO_CONTA_DOCENTE',
+            userEmail: validatedInvite.email,
+            adminResponsible: validatedInvite.invitedByAdminEmail,
+            affectedUserEmail: validatedInvite.email,
+            operationType: 'ATIVAR_DOCENTE_POR_CONVITE',
+            previousStatus: 'INVITED',
+            newStatus: 'ACTIVE',
+            details: `Docente ${activeTeacherName} (${validatedInvite.email}) ativou atomicamente o token ${validatedInvite.token} no Firebase.`,
+            status: 'SUCESSO',
+          },
+          firebaseUser.uid
+        );
+
+        await refreshCloudProfile();
+        saveAccountToList(activatedTeacher);
+        onLogin(activatedTeacher);
+        onClose();
+        return;
+      } catch (err) {
+        console.error('Erro na ativação docente Firebase:', err);
+        setErrorMsg('Não foi possível concluir a ativação no Firebase. Confirme que o convite ainda está válido para este e-mail.');
+        return;
+      } finally {
+        setIsSubmittingCloud(false);
+      }
+    }
+
+    // Fallback local (modo demonstração sem sessão Google)
     const newTeacher: TeacherProfile = {
       role: 'teacher',
       id: `tch-${Date.now()}`,
@@ -272,7 +397,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       activatedAt: formattedDate
     };
 
-    // 2. Mark Invitation as USED
     let currentInvites = invitations;
     try {
       const saved = localStorage.getItem('em_teacher_invitations');
@@ -297,7 +421,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       console.error(e);
     }
 
-    // 3. Register Audit Log (Section 6)
     const auditEntry: AuditLogEntry = {
       id: `log-${Date.now()}`,
       timestamp: formattedNow,
@@ -320,7 +443,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       console.error(e);
     }
 
-    // 4. Save account and login
     saveAccountToList(newTeacher);
     onLogin(newTeacher);
     onClose();
@@ -350,6 +472,82 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           <p className="text-xs sm:text-sm text-emerald-200/90 mt-1">
             Registo público exclusivo para estudantes. O acesso docente é rigorosamente gerido por convite administrativo.
           </p>
+
+          {/* Firebase Google Authentication Bar */}
+          <div className="mt-4 bg-emerald-900/70 border border-emerald-700/80 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            {firebaseUser ? (
+              <>
+                <div className="flex items-center space-x-2.5 text-xs">
+                  <Cloud className="w-4 h-4 text-emerald-300 shrink-0" />
+                  <div>
+                    <div className="font-bold text-white">
+                      Conectado na Nuvem Firebase: {firebaseUser.displayName || firebaseUser.email}
+                    </div>
+                    <div className="text-[11px] text-emerald-200 font-mono">
+                      {firebaseUser.email} · Perfil: {(cloudAccount?.role || 'student').toUpperCase()}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center space-x-2 shrink-0">
+                  {cloudAccount && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onLogin(cloudAccount);
+                        onClose();
+                      }}
+                      className="px-3 py-1.5 bg-amber-400 hover:bg-amber-300 text-stone-950 rounded-lg text-xs font-bold transition cursor-pointer"
+                    >
+                      Usar Sessão Google
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void signOutFirebase();
+                    }}
+                    className="px-3 py-1.5 bg-emerald-950/90 hover:bg-rose-900 text-emerald-100 hover:text-white rounded-lg text-xs font-semibold border border-emerald-700 transition flex items-center space-x-1 cursor-pointer"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>Sair</span>
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="flex items-center space-x-2.5 text-xs">
+                  <Cloud className="w-4 h-4 text-amber-300 shrink-0" />
+                  <div>
+                    <div className="font-bold text-white">Sincronização na Nuvem (Firebase Auth + Firestore)</div>
+                    <div className="text-[11px] text-emerald-200">
+                      Entre com a sua conta Google para guardar progresso, simulados e acesso oficial em qualquer dispositivo.
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={isLoggingIn}
+                  onClick={async () => {
+                    clearAuthError();
+                    const resolved = await signInWithGoogle();
+                    if (resolved) {
+                      onLogin(resolved);
+                      onClose();
+                    }
+                  }}
+                  className="px-4 py-2 bg-white hover:bg-stone-100 disabled:opacity-60 text-stone-950 rounded-lg text-xs font-bold transition shadow-xs flex items-center justify-center space-x-2 shrink-0 cursor-pointer"
+                >
+                  <ShieldCheck className="w-4 h-4 text-emerald-800" />
+                  <span>{isLoggingIn ? 'A autenticar...' : 'Entrar com Google'}</span>
+                </button>
+              </>
+            )}
+          </div>
+          {authError && (
+            <div className="mt-2 bg-rose-950/90 border border-rose-500/60 text-rose-100 px-3 py-2 rounded-lg text-xs">
+              {authError}
+            </div>
+          )}
         </div>
 
         {/* Mode Switcher Tabs */}
@@ -772,39 +970,44 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     <input
                       type="email"
                       required
+                      readOnly={Boolean(firebaseUser?.email)}
                       placeholder="seu.email@exemplo.com"
-                      value={studentEmail}
+                      value={firebaseUser?.email || studentEmail}
                       onChange={(e) => setStudentEmail(e.target.value)}
-                      className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800 font-mono"
+                      className={`w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800 font-mono ${
+                        firebaseUser?.email ? 'bg-stone-100 text-stone-600' : ''
+                      }`}
                     />
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <label className="text-xs font-bold text-stone-800">Palavra-passe de Acesso *</label>
-                    <input
-                      type="password"
-                      required
-                      placeholder="••••••••"
-                      value={studentPassword}
-                      onChange={(e) => setStudentPassword(e.target.value)}
-                      className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800"
-                    />
-                  </div>
+                {!firebaseUser && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label className="text-xs font-bold text-stone-800">Palavra-passe de Acesso *</label>
+                      <input
+                        type="password"
+                        required
+                        placeholder="••••••••"
+                        value={studentPassword}
+                        onChange={(e) => setStudentPassword(e.target.value)}
+                        className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800"
+                      />
+                    </div>
 
-                  <div className="space-y-1">
-                    <label className="text-xs font-bold text-stone-800">Confirmar Palavra-passe *</label>
-                    <input
-                      type="password"
-                      required
-                      placeholder="••••••••"
-                      value={studentConfirmPassword}
-                      onChange={(e) => setStudentConfirmPassword(e.target.value)}
-                      className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800"
-                    />
+                    <div className="space-y-1">
+                      <label className="text-xs font-bold text-stone-800">Confirmar Palavra-passe *</label>
+                      <input
+                        type="password"
+                        required
+                        placeholder="••••••••"
+                        value={studentConfirmPassword}
+                        onChange={(e) => setStudentConfirmPassword(e.target.value)}
+                        className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800"
+                      />
+                    </div>
                   </div>
-                </div>
+                )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1">
@@ -996,14 +1199,35 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       />
                       <button
                         type="button"
-                        onClick={() => validateToken(inviteTokenInput)}
-                        className="px-5 py-3 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition shadow-xs cursor-pointer flex items-center space-x-1.5 shrink-0"
+                        disabled={isValidatingCloudToken}
+                        onClick={() => {
+                          void validateToken(inviteTokenInput);
+                        }}
+                        className="px-5 py-3 bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white rounded-xl text-xs font-bold transition shadow-xs cursor-pointer flex items-center space-x-1.5 shrink-0"
                       >
                         <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                        <span>Validar Token</span>
+                        <span>{isValidatingCloudToken ? 'A validar...' : 'Validar Token'}</span>
                       </button>
                     </div>
                   </div>
+
+                  {!firebaseUser && (
+                    <div className="p-3 bg-white border border-amber-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                      <span className="text-stone-700">
+                        Para validar convites oficiais emitidos no Firebase, entre primeiro com o seu Google institucional:
+                      </span>
+                      <button
+                        type="button"
+                        disabled={isLoggingIn}
+                        onClick={() => {
+                          void signInWithGoogle();
+                        }}
+                        className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-bold text-xs shrink-0 cursor-pointer"
+                      >
+                        {isLoggingIn ? 'A autenticar...' : 'Entrar com Google'}
+                      </button>
+                    </div>
+                  )}
 
                   <div className="text-[11px] text-stone-500 leading-relaxed">
                     Exemplos de tokens simulados ativos no sistema:
@@ -1084,31 +1308,33 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       />
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="space-y-1">
-                        <label className="text-xs font-bold text-stone-800">Palavra-passe Docente *</label>
-                        <input
-                          type="password"
-                          required
-                          placeholder="••••••••"
-                          value={activeTeacherPassword}
-                          onChange={(e) => setActiveTeacherPassword(e.target.value)}
-                          className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800"
-                        />
-                      </div>
+                    {!firebaseUser && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <label className="text-xs font-bold text-stone-800">Palavra-passe Docente *</label>
+                          <input
+                            type="password"
+                            required
+                            placeholder="••••••••"
+                            value={activeTeacherPassword}
+                            onChange={(e) => setActiveTeacherPassword(e.target.value)}
+                            className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800"
+                          />
+                        </div>
 
-                      <div className="space-y-1">
-                        <label className="text-xs font-bold text-stone-800">Confirmar Palavra-passe *</label>
-                        <input
-                          type="password"
-                          required
-                          placeholder="••••••••"
-                          value={activeTeacherConfirmPassword}
-                          onChange={(e) => setActiveTeacherConfirmPassword(e.target.value)}
-                          className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800"
-                        />
+                        <div className="space-y-1">
+                          <label className="text-xs font-bold text-stone-800">Confirmar Palavra-passe *</label>
+                          <input
+                            type="password"
+                            required
+                            placeholder="••••••••"
+                            value={activeTeacherConfirmPassword}
+                            onChange={(e) => setActiveTeacherConfirmPassword(e.target.value)}
+                            className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800"
+                          />
+                        </div>
                       </div>
-                    </div>
+                    )}
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div className="space-y-1">
@@ -1160,10 +1386,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   <button
                     type="submit"
                     form="teacher-activation-form"
-                    className="flex-1 sm:flex-none px-7 py-3 bg-amber-600 hover:bg-amber-700 active:scale-[0.98] text-white rounded-xl text-sm font-bold shadow-md ring-2 ring-amber-500/30 flex items-center justify-center space-x-2 transition cursor-pointer"
+                    disabled={isSubmittingCloud}
+                    className="flex-1 sm:flex-none px-7 py-3 bg-amber-600 hover:bg-amber-700 disabled:opacity-60 active:scale-[0.98] text-white rounded-xl text-sm font-bold shadow-md ring-2 ring-amber-500/30 flex items-center justify-center space-x-2 transition cursor-pointer"
                   >
                     <span className="text-white font-bold text-sm tracking-wide">
-                      Concluir Cadastro & Ativar Painel
+                      {isSubmittingCloud ? 'A ativar no Firebase...' : 'Concluir Cadastro & Ativar Painel'}
                     </span>
                     <ArrowRight className="w-4 h-4 text-white stroke-[2.5]" />
                   </button>

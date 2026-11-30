@@ -39,7 +39,9 @@ import {
   ShieldCheck,
   MessageSquare,
   Send,
-  X
+  X,
+  Cloud,
+  LogOut
 } from 'lucide-react';
 
 import {
@@ -56,8 +58,33 @@ import {
   VisitorProfile,
   UserRole,
   TeacherEvaluation,
-  AcademicContactMessage
+  AcademicContactMessage,
+  TeacherInvitation,
+  AuditLogEntry
 } from './types';
+import { useFirebase } from './contexts/FirebaseContext';
+import {
+  subscribePublicContent,
+  subscribeStudentAttempts,
+  subscribeEvaluations,
+  subscribeAcademicMessages,
+  subscribeStudentEnrollmentsForStaff,
+  subscribeAdminManagementData,
+  saveExamToCloud,
+  deleteExamFromCloud,
+  saveManualToCloud,
+  deleteManualFromCloud,
+  saveVideoToCloud,
+  deleteVideoFromCloud,
+  saveAttemptToCloud,
+  clearStudentAttemptsInCloud,
+  saveEvaluationToCloud,
+  deleteEvaluationFromCloud,
+  sendAcademicMessageToCloud,
+  syncStudentProfileToCloud,
+  syncBookmarksToCloud,
+  getUserBookmarksFromCloud,
+} from './services/firestoreSync';
 
 import {
   initialUserTarget,
@@ -83,7 +110,16 @@ import { AITutorModal } from './components/AITutorModal';
 import { StudyPlanModal } from './components/StudyPlanModal';
 
 export default function App() {
-  // User Account (Student or Teacher) - Persisted in localStorage
+  const {
+    firebaseUser,
+    authReady,
+    cloudAccount,
+    isLoggingIn,
+    signInWithGoogle,
+    signOutFirebase,
+  } = useFirebase();
+
+  // User Account (Student or Teacher) - Persisted in localStorage or synced with Firebase Auth
   const [currentUser, setCurrentUser] = useState<UserAccount>(() => {
     try {
       const saved = localStorage.getItem('em_user_account');
@@ -93,6 +129,10 @@ export default function App() {
       return initialStudentProfile;
     }
   });
+
+  const [cloudInvitations, setCloudInvitations] = useState<TeacherInvitation[] | undefined>(undefined);
+  const [cloudAuditLogs, setCloudAuditLogs] = useState<AuditLogEntry[] | undefined>(undefined);
+  const isCloudSession = Boolean(firebaseUser && currentUser.id === firebaseUser.uid);
 
   // Modal for Registration & Switching Roles
   const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
@@ -213,6 +253,137 @@ export default function App() {
     }
   }, [videoLessonsList]);
 
+  // Sync authenticated Firebase user profile into active app state
+  useEffect(() => {
+    if (!authReady) return;
+    if (cloudAccount) {
+      setCurrentUser(cloudAccount);
+      setAllAccounts(prev => {
+        const filtered = prev.filter(a => a.id !== cloudAccount.id && a.email !== cloudAccount.email);
+        return [cloudAccount, ...filtered];
+      });
+      if (cloudAccount.role === 'admin') {
+        setActiveNav('admin_panel');
+      } else if (cloudAccount.role === 'teacher') {
+        setActiveNav('teacher_panel');
+      }
+    }
+  }, [authReady, cloudAccount]);
+
+  // Public Educational Content Firestore Real-Time Listeners (Exams, Manuals, VideoLessons)
+  useEffect(() => {
+    if (!authReady) return;
+    const unsubPublic = subscribePublicContent({
+      onExams: (cloudExams) => {
+        const cloudIds = new Set(cloudExams.map(e => e.id));
+        setExamsList([...cloudExams, ...EXAMS_LIST.filter(e => !cloudIds.has(e.id))]);
+      },
+      onManuals: (cloudManuals) => {
+        const cloudIds = new Set(cloudManuals.map(m => m.id));
+        setStudyManualsList([...cloudManuals, ...STUDY_MANUALS.filter(m => !cloudIds.has(m.id))]);
+      },
+      onVideos: (cloudVideos) => {
+        const cloudIds = new Set(cloudVideos.map(v => v.id));
+        setVideoLessonsList([...cloudVideos, ...VIDEO_LESSONS.filter(v => !cloudIds.has(v.id))]);
+      },
+    });
+    return () => unsubPublic();
+  }, [authReady]);
+
+  // Private Authenticated Firestore Listeners (Gated by authReady & active Firebase session)
+  useEffect(() => {
+    if (!authReady || !firebaseUser || !cloudAccount) {
+      setCloudInvitations(undefined);
+      setCloudAuditLogs(undefined);
+      return;
+    }
+
+    const uid = firebaseUser.uid;
+    const role = cloudAccount.role === 'admin' ? 'admin' : cloudAccount.role === 'teacher' ? 'teacher' : 'student';
+
+    const unsubs: (() => void)[] = [];
+
+    // Attempts (isolated to student or full for admin)
+    unsubs.push(
+      subscribeStudentAttempts(uid, role === 'admin', (cloudAttempts) => {
+        setAttempts(cloudAttempts);
+      })
+    );
+
+    // Teacher evaluations (isolated by studentId/teacherId or full for admin)
+    unsubs.push(
+      subscribeEvaluations(uid, role, (cloudEvals) => {
+        setEvaluations(cloudEvals);
+      })
+    );
+
+    // Academic Q&A messages
+    unsubs.push(
+      subscribeAcademicMessages(uid, role, (cloudMsgs) => {
+        setAcademicMessages(cloudMsgs);
+      })
+    );
+
+    // Bookmarks for student
+    if (role === 'student') {
+      void getUserBookmarksFromCloud(uid).then((cloudBookmarks) => {
+        if (cloudBookmarks) {
+          setBookmarkedIds(cloudBookmarks);
+        }
+      });
+    }
+
+    // Non-PII student enrollments for active teachers
+    if (role === 'teacher' && (cloudAccount as TeacherProfile).status === 'ACTIVE') {
+      unsubs.push(
+        subscribeStudentEnrollmentsForStaff((enrolledStudents) => {
+          setAllAccounts(prev => {
+            const nonStudents = prev.filter(a => a.role !== 'student');
+            const studentIds = new Set(enrolledStudents.map(s => s.id));
+            const fallbackStudents = INITIAL_REGISTERED_ACCOUNTS.filter(
+              a => a.role === 'student' && !studentIds.has(a.id)
+            );
+            return [...nonStudents, ...enrolledStudents, ...fallbackStudents];
+          });
+        })
+      );
+    }
+
+    // Admin management collections (teachers, invitations, audit logs, users)
+    if (role === 'admin') {
+      unsubs.push(
+        subscribeAdminManagementData({
+          onTeachers: (cloudTeachers) => {
+            setAllAccounts(prev => {
+              const nonTeachers = prev.filter(a => a.role !== 'teacher');
+              const cloudIds = new Set(cloudTeachers.map(t => t.id));
+              const seedTeachers = INITIAL_REGISTERED_ACCOUNTS.filter(
+                a => a.role === 'teacher' && !cloudIds.has(a.id)
+              );
+              return [...nonTeachers, ...cloudTeachers, ...seedTeachers];
+            });
+          },
+          onInvitations: (invites) => setCloudInvitations(invites),
+          onAuditLogs: (logs) => setCloudAuditLogs(logs),
+          onUsers: (cloudStudents) => {
+            setAllAccounts(prev => {
+              const nonStudents = prev.filter(a => a.role !== 'student');
+              const cloudIds = new Set(cloudStudents.map(s => s.id));
+              const seedStudents = INITIAL_REGISTERED_ACCOUNTS.filter(
+                a => a.role === 'student' && !cloudIds.has(a.id)
+              );
+              return [...nonStudents, ...cloudStudents, ...seedStudents];
+            });
+          },
+        })
+      );
+    }
+
+    return () => {
+      unsubs.forEach((fn) => fn());
+    };
+  }, [authReady, firebaseUser, cloudAccount]);
+
   // Check URL query parameters for invite_token (e.g. ?invite_token=MZ-PROF-XXXX)
   useEffect(() => {
     try {
@@ -328,10 +499,16 @@ export default function App() {
 
   const handleAddEvaluation = (ev: TeacherEvaluation) => {
     setEvaluations(prev => [ev, ...prev]);
+    if (isCloudSession) {
+      void saveEvaluationToCloud(ev);
+    }
   };
 
   const handleDeleteEvaluation = (evalId: string) => {
     setEvaluations(prev => prev.filter(e => e.id !== evalId));
+    if (isCloudSession) {
+      void deleteEvaluationFromCloud(evalId);
+    }
   };
 
   // Academic Contact Messages (Tira-dúvidas docente-aluno)
@@ -354,6 +531,9 @@ export default function App() {
 
   const handleSendMessage = (msg: AcademicContactMessage) => {
     setAcademicMessages(prev => [...prev, msg]);
+    if (isCloudSession) {
+      void sendAcademicMessageToCloud(msg);
+    }
   };
 
   // Student-specific evaluations (only for the active student)
@@ -422,6 +602,9 @@ export default function App() {
 
     setCurrentUser(updatedUser);
     setAllAccounts(prev => prev.map(acc => acc.id === updatedUser.id ? updatedUser : acc));
+    if (isCloudSession) {
+      void syncStudentProfileToCloud(updatedUser, bookmarkedIds);
+    }
     try {
       localStorage.setItem('em_all_registered_accounts', JSON.stringify(
         allAccounts.map(acc => acc.id === updatedUser.id ? updatedUser : acc)
@@ -519,6 +702,9 @@ export default function App() {
   const handleAddExam = (exam: Exam) => {
     setExamsList(prev => [exam, ...prev]);
     setSelectedExamId(exam.id);
+    if (isCloudSession && firebaseUser) {
+      void saveExamToCloud(exam, firebaseUser.uid);
+    }
   };
 
   const handleDeleteExam = (examId: string) => {
@@ -534,16 +720,23 @@ export default function App() {
       }
       return updated;
     });
+    if (isCloudSession) {
+      void deleteExamFromCloud(examId);
+    }
   };
 
   const handleAddQuestionToExam = (examId: string, question: Question) => {
     setExamsList(prev => prev.map(ex => {
       if (ex.id === examId) {
-        return {
+        const updatedExam: Exam = {
           ...ex,
           totalQuestions: ex.questions.length + 1,
           questions: [question, ...ex.questions]
         };
+        if (isCloudSession && firebaseUser) {
+          void saveExamToCloud(updatedExam, firebaseUser.uid);
+        }
+        return updatedExam;
       }
       return ex;
     }));
@@ -553,6 +746,9 @@ export default function App() {
     setStudyManualsList(prev => [manual, ...prev]);
     setSelectedManualId(manual.id);
     setManualChapterIdx(0);
+    if (isCloudSession && firebaseUser) {
+      void saveManualToCloud(manual, firebaseUser.uid);
+    }
   };
 
   const handleDeleteStudyManual = (manualId: string) => {
@@ -569,11 +765,17 @@ export default function App() {
       }
       return updated;
     });
+    if (isCloudSession) {
+      void deleteManualFromCloud(manualId);
+    }
   };
 
   const handleAddVideoLesson = (video: VideoLesson) => {
     setVideoLessonsList(prev => [video, ...prev]);
     setSelectedVideoId(video.id);
+    if (isCloudSession && firebaseUser) {
+      void saveVideoToCloud(video, firebaseUser.uid);
+    }
   };
 
   const handleDeleteVideoLesson = (videoId: string) => {
@@ -589,6 +791,9 @@ export default function App() {
       }
       return updated;
     });
+    if (isCloudSession) {
+      void deleteVideoFromCloud(videoId);
+    }
   };
 
   // Video Lesson State
@@ -652,9 +857,13 @@ export default function App() {
 
   // Bookmark toggle
   const toggleBookmark = (qId: string) => {
-    setBookmarkedIds(prev =>
-      prev.includes(qId) ? prev.filter(id => id !== qId) : [...prev, qId]
-    );
+    const nextBookmarks = bookmarkedIds.includes(qId)
+      ? bookmarkedIds.filter(id => id !== qId)
+      : [...bookmarkedIds, qId];
+    setBookmarkedIds(nextBookmarks);
+    if (isCloudSession && firebaseUser) {
+      void syncBookmarksToCloud(firebaseUser.uid, nextBookmarks);
+    }
   };
 
   // Launch Study Mode
@@ -732,6 +941,9 @@ export default function App() {
 
     setTimedResult(newAttempt);
     setAttempts(prev => [newAttempt, ...prev]);
+    if (isCloudSession && firebaseUser) {
+      void saveAttemptToCloud(newAttempt, firebaseUser.uid);
+    }
   };
 
   // Student-specific isolated attempts (students cannot see each other's grades or performance, strictly for enrolled subjects)
@@ -850,6 +1062,33 @@ export default function App() {
                 >
                   <Calendar className="w-3.5 h-3.5 text-emerald-800" />
                   <span>Plano de Estudos</span>
+                </button>
+              )}
+
+              {/* Firebase Cloud Status / Google Sign-In Button */}
+              {firebaseUser ? (
+                <button
+                  onClick={() => setActiveNav('profile')}
+                  className="hidden sm:flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-300 text-emerald-900 text-[11px] font-bold transition cursor-pointer"
+                  title={`Conectado ao Firebase como ${firebaseUser.email}`}
+                >
+                  <Cloud className="w-3.5 h-3.5 text-emerald-700" />
+                  <span>Nuvem Ativa</span>
+                </button>
+              ) : (
+                <button
+                  onClick={async () => {
+                    const acc = await signInWithGoogle();
+                    if (acc) {
+                      showAppToast(`Bem-vindo, ${acc.name}! Sessão sincronizada com o Firebase.`, 'success');
+                    }
+                  }}
+                  disabled={isLoggingIn}
+                  className="flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white text-[11px] font-bold transition shadow-xs cursor-pointer"
+                  title="Entrar com Google e sincronizar com Firebase"
+                >
+                  <Cloud className="w-3.5 h-3.5 text-amber-300" />
+                  <span className="hidden sm:inline">{isLoggingIn ? 'A entrar...' : 'Entrar Google'}</span>
                 </button>
               )}
 
@@ -2709,6 +2948,10 @@ export default function App() {
             onAddExam={handleAddExam}
             studyManualsList={studyManualsList}
             videoLessonsList={videoLessonsList}
+            invitations={cloudInvitations}
+            onUpdateInvitations={setCloudInvitations}
+            auditLogs={cloudAuditLogs}
+            onUpdateAuditLogs={setCloudAuditLogs}
             onOpenSwitchRole={() => {
               setAuthModalInitialRole('student');
               setAuthModalOpen(true);
@@ -2744,6 +2987,63 @@ export default function App() {
               >
                 {currentUser.role === 'teacher' ? 'Alternar / Registar Aluno' : 'Alternar / Registar Professor'}
               </button>
+            </div>
+
+            {/* Firebase Cloud Account Connection Card */}
+            <div className="bg-white p-4 sm:p-5 rounded-xl border border-stone-200 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              {firebaseUser ? (
+                <>
+                  <div className="flex items-center space-x-3">
+                    <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center border border-emerald-200 shrink-0">
+                      <Cloud className="w-5 h-5" />
+                    </div>
+                    <div className="text-xs">
+                      <div className="font-bold text-stone-900">Conta Google & Firebase Conectada</div>
+                      <div className="text-stone-600 font-mono text-[11px]">{firebaseUser.email}</div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await signOutFirebase();
+                      setCurrentUser(initialStudentProfile);
+                      setActiveNav('dashboard');
+                      showAppToast('Sessão Firebase encerrada.', 'success');
+                    }}
+                    className="px-4 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-bold transition flex items-center justify-center space-x-1.5 cursor-pointer"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>Terminar Sessão Firebase</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <div className="flex items-center space-x-3">
+                    <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center border border-amber-200 shrink-0">
+                      <Cloud className="w-5 h-5" />
+                    </div>
+                    <div className="text-xs">
+                      <div className="font-bold text-stone-900">Sincronizar Dados na Nuvem (Firebase)</div>
+                      <div className="text-stone-600 text-[11px]">
+                        Autentique-se com Google para guardar os seus exames, notas e metas no Firestore.
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={isLoggingIn}
+                    onClick={async () => {
+                      const acc = await signInWithGoogle();
+                      if (acc) {
+                        showAppToast(`Sincronizado com Firebase como ${acc.name}!`, 'success');
+                      }
+                    }}
+                    className="px-4 py-2 bg-emerald-800 hover:bg-emerald-900 disabled:opacity-60 text-white rounded-lg text-xs font-bold transition shadow-xs cursor-pointer shrink-0"
+                  >
+                    {isLoggingIn ? 'A autenticar...' : 'Entrar com Google'}
+                  </button>
+                </>
+              )}
             </div>
 
             {/* Profile Card */}
@@ -2951,10 +3251,17 @@ export default function App() {
 
               <div className="pt-4 border-t border-stone-100 flex items-center justify-between">
                 <span className="text-[11px] text-stone-500">
-                  Os dados são salvos automaticamente no armazenamento local do navegador.
+                  {isCloudSession
+                    ? 'Sincronizado em tempo real com o Firebase Firestore.'
+                    : 'Os dados são salvos automaticamente no armazenamento local do navegador.'}
                 </span>
                 <button
-                  onClick={() => showAppToast('Configurações do perfil guardadas com sucesso!', 'success')}
+                  onClick={async () => {
+                    if (isCloudSession && currentUser.role === 'student') {
+                      await syncStudentProfileToCloud(currentUser as StudentProfile, bookmarkedIds);
+                    }
+                    showAppToast('Configurações do perfil guardadas com sucesso!', 'success');
+                  }}
                   className="px-5 py-2 bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-xs rounded-lg shadow-xs transition cursor-pointer"
                 >
                   Salvar Alterações
@@ -3074,6 +3381,9 @@ export default function App() {
                 type="button"
                 onClick={() => {
                   setAttempts(prev => prev.filter(att => att.studentId !== currentUser.id));
+                  if (isCloudSession && firebaseUser) {
+                    void clearStudentAttemptsInCloud(firebaseUser.uid);
+                  }
                   setConfirmClearHistory(false);
                   showAppToast('Histórico pessoal de simulados limpo com sucesso.', 'success');
                 }}

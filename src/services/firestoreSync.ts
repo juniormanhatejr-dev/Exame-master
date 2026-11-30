@@ -83,40 +83,68 @@ function normalizeDisplayName(name: string | null | undefined, fallback = 'Utili
 // ---------------------------------------------------------------------------
 // 1. Resolve Authenticated User Role & Profile from Firestore
 // ---------------------------------------------------------------------------
+const inFlightAccountResolutions = new Map<string, Promise<UserAccount>>();
+
 export async function resolveAuthenticatedAccount(
+  firebaseUser: FirebaseUser
+): Promise<UserAccount> {
+  const existingPromise = inFlightAccountResolutions.get(firebaseUser.uid);
+  if (existingPromise) {
+    return existingPromise;
+  }
+
+  const resolutionPromise = resolveAuthenticatedAccountInternal(firebaseUser).finally(() => {
+    inFlightAccountResolutions.delete(firebaseUser.uid);
+  });
+  inFlightAccountResolutions.set(firebaseUser.uid, resolutionPromise);
+  return resolutionPromise;
+}
+
+async function resolveAuthenticatedAccountInternal(
   firebaseUser: FirebaseUser
 ): Promise<UserAccount> {
   const uid = sanitizeFirestoreId(firebaseUser.uid, 'uid');
   const email = normalizeEmail(firebaseUser.email, uid);
   const displayName = normalizeDisplayName(firebaseUser.displayName, email.split('@')[0] || 'Utilizador');
 
+  // A. Check if user is Admin (bootstrapped email or /admins/{uid} document)
+  const isBootstrappedAdmin =
+    firebaseUser.emailVerified &&
+    email === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
+
+  let adminSnap;
   try {
-    // A. Check if user is Admin (bootstrapped email or /admins/{uid} document)
-    const isBootstrappedAdmin =
-      firebaseUser.emailVerified &&
-      email === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
+    adminSnap = await getDoc(doc(db, 'admins', uid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, `admins/${uid}`);
+  }
 
-    let isAdminDoc = false;
-    if (!isBootstrappedAdmin) {
-      const adminSnap = await getDoc(doc(db, 'admins', uid));
-      isAdminDoc = adminSnap.exists();
-    }
+  const isAdminDoc = adminSnap.exists();
 
-    if (isBootstrappedAdmin || isAdminDoc) {
-      const adminRef = doc(db, 'admins', uid);
-      const adminSnap = await getDoc(adminRef);
-      if (!adminSnap.exists() && isBootstrappedAdmin) {
-        await setDoc(adminRef, {
+  if (isBootstrappedAdmin || isAdminDoc) {
+    if (!isAdminDoc && isBootstrappedAdmin) {
+      try {
+        await setDoc(doc(db, 'admins', uid), {
           uid,
           email,
           name: displayName,
           createdAt: serverTimestamp(),
         });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.CREATE, `admins/${uid}`);
       }
+    }
 
-      const userRef = doc(db, 'users', uid);
-      const userSnap = await getDoc(userRef);
-      if (!userSnap.exists()) {
+    const userRef = doc(db, 'users', uid);
+    let userSnap;
+    try {
+      userSnap = await getDoc(userRef);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.GET, `users/${uid}`);
+    }
+
+    if (!userSnap.exists()) {
+      try {
         await setDoc(userRef, {
           uid,
           role: 'admin',
@@ -125,85 +153,100 @@ export async function resolveAuthenticatedAccount(
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.CREATE, `users/${uid}`);
       }
-
-      const adminProfile: AdminProfile = {
-        role: 'admin',
-        id: uid,
-        name: adminSnap.exists()
-          ? String(adminSnap.data().name || displayName)
-          : displayName,
-        email,
-        title: initialAdminProfile.title || 'Administrador Central · Exame Master',
-        permissions: initialAdminProfile.permissions,
-      };
-      return adminProfile;
     }
 
-    // B. Check if user is a Teacher in /teachers/{uid}
-    const teacherSnap = await getDoc(doc(db, 'teachers', uid));
-    if (teacherSnap.exists()) {
-      const data = teacherSnap.data();
-      const teacherProfile: TeacherProfile = {
-        role: 'teacher',
-        id: uid,
-        name: String(data.name || displayName),
-        email: String(data.email || email),
-        phone: data.phone ? String(data.phone) : undefined,
-        institution: String(data.institution || 'Universidade Eduardo Mondlane (UEM)'),
-        titleOrRank: data.titleOrRank ? String(data.titleOrRank) : 'Docente',
-        specialties: Array.isArray(data.specialties) && data.specialties.length > 0
-          ? data.specialties.map(String)
-          : ['Matemática'],
-        academicBio: data.academicBio ? String(data.academicBio) : undefined,
-        nuitOrStaffId: data.nuitOrStaffId ? String(data.nuitOrStaffId) : undefined,
-        status: (data.status as TeacherAccountStatus) || 'PENDING',
-        invitedBy: data.invitedBy ? String(data.invitedBy) : undefined,
-        suspensionReason: data.suspensionReason ? String(data.suspensionReason) : undefined,
-      };
-      return teacherProfile;
-    }
+    const adminProfile: AdminProfile = {
+      role: 'admin',
+      id: uid,
+      name: adminSnap.exists()
+        ? String(adminSnap.data().name || displayName)
+        : displayName,
+      email,
+      title: initialAdminProfile.title || 'Administrador Central · Exame Master',
+      permissions: initialAdminProfile.permissions,
+    };
+    return adminProfile;
+  }
 
-    // C. Check /users/{uid}; if absent, provision default 'student' account
-    const userRef = doc(db, 'users', uid);
-    const userSnap = await getDoc(userRef);
+  // B. Check if user is a Teacher in /teachers/{uid}
+  let teacherSnap;
+  try {
+    teacherSnap = await getDoc(doc(db, 'teachers', uid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, `teachers/${uid}`);
+  }
 
-    if (userSnap.exists()) {
-      const data = userSnap.data();
-      const studentProfile: StudentProfile = {
-        role: 'student',
-        id: uid,
-        name: String(data.name || displayName),
-        email: String(data.email || email),
-        phone: data.phone ? String(data.phone) : undefined,
-        targetUniversity: String(data.targetUniversity || 'Universidade Eduardo Mondlane (UEM)'),
-        targetCourse: String(data.targetCourse || 'Engenharia Informática'),
-        targetYear: typeof data.targetYear === 'number' ? data.targetYear : 2025,
-        targetCutoffScore: typeof data.targetCutoffScore === 'number' ? data.targetCutoffScore : 14.5,
-        secondarySchool: data.secondarySchool ? String(data.secondarySchool) : 'Escola Secundária Josina Machel',
-        province: data.province ? String(data.province) : 'Maputo Cidade',
-        enrolledSubjects:
-          Array.isArray(data.enrolledSubjects) && data.enrolledSubjects.length > 0
-            ? data.enrolledSubjects.map(String)
-            : ['Matemática'],
-      };
-      return studentProfile;
-    }
+  if (teacherSnap.exists()) {
+    const data = teacherSnap.data();
+    const teacherProfile: TeacherProfile = {
+      role: 'teacher',
+      id: uid,
+      name: String(data.name || displayName),
+      email: String(data.email || email),
+      phone: data.phone ? String(data.phone) : undefined,
+      institution: String(data.institution || 'Universidade Eduardo Mondlane (UEM)'),
+      titleOrRank: data.titleOrRank ? String(data.titleOrRank) : 'Docente',
+      specialties: Array.isArray(data.specialties) && data.specialties.length > 0
+        ? data.specialties.map(String)
+        : ['Matemática'],
+      academicBio: data.academicBio ? String(data.academicBio) : undefined,
+      nuitOrStaffId: data.nuitOrStaffId ? String(data.nuitOrStaffId) : undefined,
+      status: (data.status as TeacherAccountStatus) || 'PENDING',
+      invitedBy: data.invitedBy ? String(data.invitedBy) : undefined,
+      suspensionReason: data.suspensionReason ? String(data.suspensionReason) : undefined,
+    };
+    return teacherProfile;
+  }
 
-    const defaultStudent: StudentProfile = {
+  // C. Check /users/{uid}; if absent, provision default 'student' account
+  const userRef = doc(db, 'users', uid);
+  let userSnap;
+  try {
+    userSnap = await getDoc(userRef);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, `users/${uid}`);
+  }
+
+  if (userSnap.exists()) {
+    const data = userSnap.data();
+    const studentProfile: StudentProfile = {
       role: 'student',
       id: uid,
-      name: displayName,
-      email,
-      targetUniversity: 'Universidade Eduardo Mondlane (UEM)',
-      targetCourse: 'Engenharia Informática',
-      targetYear: 2025,
-      targetCutoffScore: 14.5,
-      secondarySchool: 'Escola Secundária Josina Machel',
-      province: 'Maputo Cidade',
-      enrolledSubjects: ['Matemática'],
+      name: String(data.name || displayName),
+      email: String(data.email || email),
+      phone: data.phone ? String(data.phone) : undefined,
+      targetUniversity: String(data.targetUniversity || 'Universidade Eduardo Mondlane (UEM)'),
+      targetCourse: String(data.targetCourse || 'Engenharia Informática'),
+      targetYear: typeof data.targetYear === 'number' ? data.targetYear : 2025,
+      targetCutoffScore: typeof data.targetCutoffScore === 'number' ? data.targetCutoffScore : 14.5,
+      secondarySchool: data.secondarySchool ? String(data.secondarySchool) : 'Escola Secundária Josina Machel',
+      province: data.province ? String(data.province) : 'Maputo Cidade',
+      enrolledSubjects:
+        Array.isArray(data.enrolledSubjects) && data.enrolledSubjects.length > 0
+          ? data.enrolledSubjects.map(String)
+          : ['Matemática'],
     };
+    return studentProfile;
+  }
 
+  const defaultStudent: StudentProfile = {
+    role: 'student',
+    id: uid,
+    name: displayName,
+    email,
+    targetUniversity: 'Universidade Eduardo Mondlane (UEM)',
+    targetCourse: 'Engenharia Informática',
+    targetYear: 2025,
+    targetCutoffScore: 14.5,
+    secondarySchool: 'Escola Secundária Josina Machel',
+    province: 'Maputo Cidade',
+    enrolledSubjects: ['Matemática'],
+  };
+
+  try {
     await setDoc(userRef, {
       uid,
       role: 'student',
@@ -220,12 +263,12 @@ export async function resolveAuthenticatedAccount(
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
-
-    await syncStudentEnrollmentToCloud(defaultStudent);
-    return defaultStudent;
   } catch (error) {
-    handleFirestoreError(error, OperationType.GET, `users/${uid}`);
+    handleFirestoreError(error, OperationType.CREATE, `users/${uid}`);
   }
+
+  await syncStudentEnrollmentToCloud(defaultStudent);
+  return defaultStudent;
 }
 
 // ---------------------------------------------------------------------------
@@ -993,7 +1036,7 @@ export async function fetchInvitedTeacherTokensForEmail(
 ): Promise<TeacherInvitation[]> {
   try {
     const snap = await getDocs(
-      query(collection(db, 'invitations'), where('email', '==', userEmail.trim().toLowerCase()))
+      query(collection(db, 'invitations'), where('email', '==', userEmail.trim()))
     );
     return snap.docs.map((d) => d.data() as TeacherInvitation);
   } catch (error) {

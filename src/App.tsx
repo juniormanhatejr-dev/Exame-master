@@ -270,9 +270,9 @@ export default function App() {
     }
   }, [authReady, cloudAccount]);
 
-  // Public Educational Content Firestore Real-Time Listeners (Exams, Manuals, VideoLessons)
+  // Educational Content Firestore Real-Time Listeners (Exams, Manuals, VideoLessons)
   useEffect(() => {
-    if (!authReady) return;
+    if (!authReady || !firebaseUser || !cloudAccount) return;
     const unsubPublic = subscribePublicContent({
       onExams: (cloudExams) => {
         const cloudIds = new Set(cloudExams.map(e => e.id));
@@ -288,7 +288,7 @@ export default function App() {
       },
     });
     return () => unsubPublic();
-  }, [authReady]);
+  }, [authReady, firebaseUser, cloudAccount]);
 
   // Private Authenticated Firestore Listeners (Gated by authReady & active Firebase session)
   useEffect(() => {

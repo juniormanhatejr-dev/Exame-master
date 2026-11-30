@@ -13,7 +13,9 @@ service cloud.firestore {
     }
 
     function isVerifiedUser() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+      return isSignedIn() &&
+        'email_verified' in request.auth.token &&
+        request.auth.token.email_verified == true;
     }
 
     function incoming() {
@@ -34,8 +36,10 @@ service cloud.firestore {
 
     function isAdmin() {
       return isVerifiedUser() && (
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
-        request.auth.token.email == 'juniormanhate2@gmail.com'
+        ('email' in request.auth.token &&
+          request.auth.token.email is string &&
+          request.auth.token.email.lower() == 'juniormanhate2@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
 

@@ -1,10 +1,19 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
-import firebaseConfig from '../firebase-applet-config.json';
+
+const firebaseConfig = {
+  apiKey: 'AIzaSyCQZ5wRj5pG7R_KyecOKxc_6I7At8Tqzoo',
+  authDomain: 'exame-master-1c025.firebaseapp.com',
+  projectId: 'exame-master-1c025',
+  storageBucket: 'exame-master-1c025.firebasestorage.app',
+  messagingSenderId: '25582795983',
+  appId: '1:25582795983:web:855ee3ba59bed7e9fd8bba',
+  measurementId: 'G-RGEL59V4T7',
+};
 
 const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const db = getFirestore(app);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 

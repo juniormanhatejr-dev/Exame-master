@@ -99,7 +99,7 @@ function mapFirebaseAuthError(err: unknown): string {
       return 'O navegador bloqueou a janela de autenticação Google. Permita popups para este site.';
     case 'auth/unauthorized-domain': {
       const host = typeof window !== 'undefined' ? window.location.hostname : 'este domínio';
-      return `Domínio não autorizado no Firebase Authentication (${host}). Adicione-o em Authentication → Definições → Domínios autorizados.`;
+      return `Domínio (${host}) não autorizado para Google Sign-In no Firebase Authentication. Definir no firebaseConfig não basta: adicione "${host}" na Consola Firebase em Authentication → Definições → Domínios autorizados, ou entre usando E-mail e Senha.`;
     }
     default:
       return 'Não foi possível concluir a autenticação. Verifique a ligação e tente novamente.';
@@ -236,6 +236,14 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
         });
+        const isJson = (res.headers.get('content-type') || '').includes('application/json');
+        if (!isJson) {
+          return {
+            ok: false,
+            error:
+              'O servidor de autenticação administrativa (/api/admin/login) não respondeu em JSON. Certifique-se de que as rotas /api estão activas neste deploy.',
+          };
+        }
         const data = await res.json();
         if (!res.ok) {
           if (typeof data.lockRemainingSeconds === 'number') {
@@ -274,6 +282,14 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
         });
+        const isJson = (res.headers.get('content-type') || '').includes('application/json');
+        if (!isJson) {
+          return {
+            ok: false,
+            error:
+              'O servidor de autenticação administrativa (/api/admin/bootstrap) não respondeu em JSON. Certifique-se de que as rotas /api estão activas neste deploy.',
+          };
+        }
         const data = await res.json();
         if (!res.ok) {
           return {

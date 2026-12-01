@@ -2,6 +2,7 @@ import 'dotenv/config';
 import express, { Request, Response, NextFunction } from 'express';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -77,7 +78,11 @@ function base64UrlDecode(input: string): string {
 
 export function createApp(options: ServerOptions = {}) {
   const app = express();
-  const dataDir = options.dataDir || path.join(__dirname, '.data');
+  const dataDir =
+    options.dataDir ||
+    (process.env.VERCEL
+      ? path.join(os.tmpdir(), 'examemaster-data')
+      : path.join(__dirname, '.data'));
   const adminAuthPath = path.join(dataDir, 'admin-auth.json');
 
   const getInitialEnvPasscode = (): string => {
@@ -283,9 +288,15 @@ export function createApp(options: ServerOptions = {}) {
     next();
   };
 
-  app.use((_req, res, next) => {
+  app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    if (req.path.startsWith('/api/')) {
+      res.setHeader('Cache-Control', 'no-store');
+    }
+    if (req.body && typeof req.body === 'object' && Object.keys(req.body).length > 0) {
+      (req as Request & { _body?: boolean })._body = true;
+    }
     next();
   });
   app.use(express.json({ limit: '256kb' }));

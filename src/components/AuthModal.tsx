@@ -115,6 +115,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [activeTeacherPassword, setActiveTeacherPassword] = useState('');
   const [activeTeacherConfirmPassword, setActiveTeacherConfirmPassword] = useState('');
   const [teacherAwaitingVerification, setTeacherAwaitingVerification] = useState(false);
+  const [inviteLookupEmail, setInviteLookupEmail] = useState('');
+  const [inviteLookupPassword, setInviteLookupPassword] = useState('');
+  const [showTeacherEmailAuth, setShowTeacherEmailAuth] = useState(false);
+  const [preVerifyAwaitingEmail, setPreVerifyAwaitingEmail] = useState(false);
 
   // Admin Portal Login / Bootstrap state
   const [adminEmail, setAdminEmail] = useState('');
@@ -298,7 +302,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   // -----------------------------------------------------------------
   // 3. TEACHER INVITATION VALIDATION & ACTIVATION
   // -----------------------------------------------------------------
-  const validateToken = async (tokenToTest: string) => {
+  const validateToken = async (tokenToTest: string, emailOverride?: string) => {
     setInviteTokenError(null);
     setValidatedInvite(null);
     setTeacherAwaitingVerification(false);
@@ -310,11 +314,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
 
     let currentInvites = getAvailableInvitations();
+    const emailForCloudLookup = (emailOverride || firebaseUser?.email || '').trim().toLowerCase();
 
-    if (firebaseUser?.email) {
+    if (emailForCloudLookup) {
       try {
         setIsValidatingCloudToken(true);
-        const cloudInvites = await fetchInvitedTeacherTokensForEmail(firebaseUser.email);
+        const cloudInvites = await fetchInvitedTeacherTokensForEmail(emailForCloudLookup);
         if (cloudInvites.length > 0) {
           const cloudIds = new Set(cloudInvites.map((c) => c.id));
           currentInvites = [
@@ -1194,18 +1199,138 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       </div>
 
                       {!firebaseUser && (
-                        <div className="p-3 bg-white border border-amber-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                          <span className="text-stone-700">
-                            Se o seu convite foi emitido no Firebase com e-mail Google, entre primeiro com essa conta:
-                          </span>
-                          <button
-                            type="button"
-                            disabled={isLoggingIn}
-                            onClick={() => void signInWithGoogle()}
-                            className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-bold text-xs shrink-0 cursor-pointer"
-                          >
-                            {isLoggingIn ? 'A autenticar...' : 'Entrar com Google'}
-                          </button>
+                        <div className="p-3.5 bg-white border border-amber-200 rounded-xl space-y-3 text-xs">
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <span className="text-stone-700">
+                              Para validar um convite emitido no Firebase, autentique-se primeiro com o e-mail convidado:
+                            </span>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  clearAuthError();
+                                  setErrorMsg(null);
+                                  setShowTeacherEmailAuth((prev) => !prev);
+                                }}
+                                className="px-3 py-1.5 bg-emerald-800 hover:bg-emerald-900 text-white rounded-lg font-bold text-xs cursor-pointer"
+                              >
+                                {showTeacherEmailAuth ? 'Fechar E-mail' : 'Usar E-mail e Senha'}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isLoggingIn}
+                                onClick={async () => {
+                                  clearAuthError();
+                                  setErrorMsg(null);
+                                  const resolved = await signInWithGoogle();
+                                  if (resolved && inviteTokenInput.trim()) {
+                                    void validateToken(inviteTokenInput, resolved.email);
+                                  }
+                                }}
+                                className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-bold text-xs cursor-pointer"
+                              >
+                                {isLoggingIn ? 'A autenticar...' : 'Entrar com Google'}
+                              </button>
+                            </div>
+                          </div>
+
+                          {showTeacherEmailAuth && !preVerifyAwaitingEmail && (
+                            <div className="pt-3 border-t border-stone-200 space-y-2.5">
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                <input
+                                  type="email"
+                                  placeholder="E-mail convidado do docente"
+                                  value={inviteLookupEmail}
+                                  onChange={(e) => setInviteLookupEmail(e.target.value)}
+                                  className="w-full text-xs p-2.5 border border-stone-300 rounded-lg bg-white"
+                                />
+                                <input
+                                  type="password"
+                                  placeholder="Senha (mín. 6 caracteres)"
+                                  value={inviteLookupPassword}
+                                  onChange={(e) => setInviteLookupPassword(e.target.value)}
+                                  className="w-full text-xs p-2.5 border border-stone-300 rounded-lg bg-white"
+                                />
+                              </div>
+                              <p className="text-[11px] text-stone-500">
+                                Se for o seu primeiro acesso, esta senha será registada para a sua conta docente após confirmar o e-mail.
+                              </p>
+                              <button
+                                type="button"
+                                disabled={isLoggingIn}
+                                onClick={async () => {
+                                  clearAuthError();
+                                  setErrorMsg(null);
+                                  setInfoMsg(null);
+                                  const cleanEmail = inviteLookupEmail.trim().toLowerCase();
+                                  if (!cleanEmail || !cleanEmail.includes('@')) {
+                                    setErrorMsg('Introduza o endereço de e-mail convidado.');
+                                    return;
+                                  }
+                                  if (inviteLookupPassword.length < 6) {
+                                    setErrorMsg('A senha deve ter pelo menos 6 caracteres.');
+                                    return;
+                                  }
+                                  const res = await authenticateTeacherForInvite({
+                                    name: activeTeacherName.trim() || 'Docente Exame Master',
+                                    email: cleanEmail,
+                                    password: inviteLookupPassword,
+                                  });
+                                  if (res.error || !res.firebaseUser) {
+                                    setErrorMsg(res.error || 'Não foi possível autenticar este e-mail.');
+                                    return;
+                                  }
+                                  if (res.needsEmailVerification) {
+                                    setPreVerifyAwaitingEmail(true);
+                                    setInfoMsg(
+                                      `Enviámos um link de verificação para ${cleanEmail}. Confirme na sua caixa de entrada e clique em "Já confirmei — Validar Convite".`
+                                    );
+                                    return;
+                                  }
+                                  await validateToken(inviteTokenInput, cleanEmail);
+                                }}
+                                className="w-full py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white rounded-lg text-xs font-bold cursor-pointer"
+                              >
+                                {isLoggingIn ? 'A autenticar e-mail...' : 'Autenticar E-mail e Validar Convite'}
+                              </button>
+                            </div>
+                          )}
+
+                          {preVerifyAwaitingEmail && (
+                            <div className="pt-3 border-t border-amber-200 bg-amber-50/70 p-3 rounded-lg space-y-2 text-center">
+                              <p className="text-xs text-stone-800 font-medium">
+                                Confirme o link enviado para <strong className="font-mono">{inviteLookupEmail.trim().toLowerCase()}</strong>.
+                              </p>
+                              <div className="flex flex-wrap gap-2 justify-center">
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const check = await checkEmailVerificationAndResolve();
+                                    if (check.verified) {
+                                      setPreVerifyAwaitingEmail(false);
+                                      await validateToken(inviteTokenInput, inviteLookupEmail.trim().toLowerCase());
+                                    } else {
+                                      setErrorMsg(check.error || 'O e-mail ainda não foi confirmado.');
+                                    }
+                                  }}
+                                  className="px-3.5 py-1.5 bg-emerald-800 hover:bg-emerald-900 text-white rounded-lg text-xs font-bold cursor-pointer"
+                                >
+                                  Já confirmei — Validar Convite
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const r = await resendVerificationEmail();
+                                    if (r.ok) setInfoMsg(r.message);
+                                    else setErrorMsg(r.message);
+                                  }}
+                                  className="px-3 py-1.5 bg-white border border-stone-300 rounded-lg text-xs font-semibold text-stone-700 cursor-pointer"
+                                >
+                                  Reenviar link
+                                </button>
+                              </div>
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>

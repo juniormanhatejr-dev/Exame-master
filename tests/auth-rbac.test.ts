@@ -475,3 +475,27 @@ test('URL sanitizer blocks unsafe script/html schemes and permits safe media/dow
   assert.equal(sanitizeSafeUrl('data:application/pdf;base64,JVBERi0='), 'data:application/pdf;base64,JVBERi0=');
 });
 
+test('Vercel serverless entrypoint handles rewritten /api/index?__path=... URLs', async () => {
+  const { default: handler } = await import('../api/index');
+  const server = http.createServer((req, res) => handler(req, res));
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const res1 = await fetch(`${baseUrl}/api/admin/auth-status`);
+    assert.equal(res1.status, 200);
+    const j1 = (await res1.json()) as { authorizedEmail: string };
+    assert.equal(j1.authorizedEmail, AUTHORIZED_ADMIN_EMAIL);
+
+    const res2 = await fetch(`${baseUrl}/api/index?__path=admin/auth-status`);
+    assert.equal(res2.status, 200);
+    const j2 = (await res2.json()) as { authorizedEmail: string };
+    assert.equal(j2.authorizedEmail, AUTHORIZED_ADMIN_EMAIL);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+

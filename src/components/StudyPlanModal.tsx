@@ -1,33 +1,37 @@
-import React, { useState } from 'react';
-import { 
-  Calendar, 
-  Clock, 
-  CheckCircle2, 
-  PlusCircle, 
-  X, 
-  Target, 
-  Sparkles, 
-  TrendingUp,
+import React, { useState, useMemo } from 'react';
+import {
+  Calendar,
+  Clock,
+  Check,
+  Plus,
+  X,
   AlertTriangle,
-  BookOpen
+  Trash2,
+  TrendingUp
 } from 'lucide-react';
-import { StudyPlan, StudyTask } from '../types';
+import { StudyPlan, StudyTask, ExamAttemptRecord } from '../types';
 import { INITIAL_STUDY_PLAN } from '../data/mockData';
 
-interface StudyPlanModalProps {
-  isOpen: boolean;
-  onClose: () => void;
+interface StudyPlanPanelProps {
   targetCourse: string;
   targetUniversity: string;
+  studyPlan?: StudyPlan;
+  onSavePlan?: (updated: StudyPlan) => void;
+  onClose?: () => void;
+  embedded?: boolean;
+  attempts?: ExamAttemptRecord[];
 }
 
-export const StudyPlanModal: React.FC<StudyPlanModalProps> = ({
-  isOpen,
-  onClose,
+export const StudyPlanPanel: React.FC<StudyPlanPanelProps> = ({
   targetCourse,
-  targetUniversity
+  targetUniversity,
+  studyPlan: controlledPlan,
+  onSavePlan,
+  onClose,
+  embedded = false,
+  attempts = []
 }) => {
-  const [studyPlan, setStudyPlan] = useState<StudyPlan>(() => {
+  const [internalPlan, setInternalPlan] = useState<StudyPlan>(() => {
     try {
       const saved = localStorage.getItem('em_user_study_plan');
       return saved ? JSON.parse(saved) : INITIAL_STUDY_PLAN;
@@ -36,28 +40,37 @@ export const StudyPlanModal: React.FC<StudyPlanModalProps> = ({
     }
   });
 
+  const studyPlan = controlledPlan ?? internalPlan;
+
   const [newTaskDay, setNewTaskDay] = useState('Segunda-feira');
   const [newTaskSubject, setNewTaskSubject] = useState('Matemática');
   const [newTaskTopic, setNewTaskTopic] = useState('');
   const [newTaskDuration, setNewTaskDuration] = useState(60);
-  const [newTaskPriority, setNewTaskPriority] = useState<'Alta' | 'Média' | 'Normal'>('Alta');
+  const [newTaskPriority] = useState<'Alta' | 'Média' | 'Normal'>('Alta');
   const [showAddForm, setShowAddForm] = useState(false);
 
-  if (!isOpen) return null;
-
   const savePlan = (updated: StudyPlan) => {
-    setStudyPlan(updated);
-    try {
-      localStorage.setItem('em_user_study_plan', JSON.stringify(updated));
-    } catch (e) {
-      console.error(e);
+    if (onSavePlan) {
+      onSavePlan(updated);
+    } else {
+      setInternalPlan(updated);
+      try {
+        localStorage.setItem('em_user_study_plan', JSON.stringify(updated));
+      } catch (e) {
+        console.error(e);
+      }
     }
   };
 
   const toggleTask = (taskId: string) => {
-    const updatedTasks = studyPlan.tasks.map(t => 
+    const updatedTasks = studyPlan.tasks.map(t =>
       t.id === taskId ? { ...t, completed: !t.completed } : t
     );
+    savePlan({ ...studyPlan, tasks: updatedTasks });
+  };
+
+  const deleteTask = (taskId: string) => {
+    const updatedTasks = studyPlan.tasks.filter(t => t.id !== taskId);
     savePlan({ ...studyPlan, tasks: updatedTasks });
   };
 
@@ -85,168 +98,216 @@ export const StudyPlanModal: React.FC<StudyPlanModalProps> = ({
   };
 
   const completedCount = studyPlan.tasks.filter(t => t.completed).length;
-  const progressPct = studyPlan.tasks.length > 0 
-    ? Math.round((completedCount / studyPlan.tasks.length) * 100) 
+  const progressPct = studyPlan.tasks.length > 0
+    ? Math.round((completedCount / studyPlan.tasks.length) * 100)
     : 0;
 
+  const realSubjectDiagnostic = useMemo(() => {
+    if (!attempts || attempts.length === 0) return null;
+    const bySubject: Record<string, { sum: number; count: number }> = {};
+    attempts.forEach(att => {
+      if (!bySubject[att.subject]) {
+        bySubject[att.subject] = { sum: 0, count: 0 };
+      }
+      bySubject[att.subject].sum += att.score;
+      bySubject[att.subject].count += 1;
+    });
+    const entries = Object.entries(bySubject).map(([subject, stat]) => ({
+      subject,
+      avg: Number((stat.sum / stat.count).toFixed(1)),
+      count: stat.count,
+    }));
+    const strong = entries.filter(e => e.avg >= 14);
+    const attention = entries.filter(e => e.avg < 14);
+    return { strong, attention };
+  }, [attempts]);
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/70 backdrop-blur-sm p-2 sm:p-4 animate-fade-in">
-      <div className="bg-white rounded-2xl max-w-2xl w-full border border-stone-200 shadow-2xl my-auto overflow-hidden flex flex-col max-h-[92vh]">
-        
-        {/* Header */}
-        <div className="bg-emerald-950 text-white p-5 sm:p-6 relative shrink-0">
+    <div
+      className={
+        embedded
+          ? 'bg-white rounded-2xl border border-stone-200 shadow-2xs overflow-hidden flex flex-col'
+          : 'bg-white rounded-2xl max-w-2xl w-full border border-stone-200 shadow-2xl my-auto overflow-hidden flex flex-col max-h-[90vh]'
+      }
+    >
+      {/* Header */}
+      <div className="bg-emerald-850 text-white p-5 sm:p-6 relative shrink-0">
+        {!embedded && onClose && (
           <button
+            type="button"
             onClick={onClose}
-            className="absolute top-4 right-4 text-emerald-300 hover:text-white p-1 rounded-lg hover:bg-emerald-900 transition"
+            aria-label="Fechar plano de estudos"
+            className="absolute top-4 right-4 text-emerald-200 hover:text-white p-1.5 rounded-lg hover:bg-emerald-900 transition cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
+        )}
 
-          <div className="flex items-center space-x-2 text-xs text-amber-300 font-mono tracking-wider uppercase mb-1">
-            <Calendar className="w-4 h-4" />
-            <span>Módulo de Organização · Plano de Estudos Pré-Universitário</span>
-          </div>
-
-          <h2 className="text-xl sm:text-2xl font-serif font-bold text-white tracking-tight">
-            Cronograma e Metas de Preparação
-          </h2>
-          <p className="text-xs text-emerald-200/90 mt-1">
-            Foco no exame de {targetCourse} na {targetUniversity}.
-          </p>
+        <div className="flex items-center space-x-2 text-xs text-amber-300 font-bold uppercase tracking-wider mb-1">
+          <Calendar className="w-4 h-4" />
+          <span>Plano de Estudos Personalizado</span>
         </div>
 
-        {/* Stats and Countdown Bar */}
-        <div className="grid grid-cols-3 gap-2 sm:gap-4 bg-stone-50 border-b border-stone-200 p-4 shrink-0 text-center">
-          <div className="bg-white p-3 rounded-xl border border-stone-200 shadow-2xs">
-            <div className="text-[11px] text-stone-500 font-semibold uppercase tracking-wider">Contagem Regressiva</div>
-            <div className="text-xl sm:text-2xl font-serif font-bold text-emerald-900">{studyPlan.daysRemaining} dias</div>
-            <div className="text-[10px] text-stone-500">até o início das provas</div>
-          </div>
+        <h3 className="text-xl sm:text-2xl font-serif font-bold text-white">
+          Cronograma & Metas Semanais
+        </h3>
+        <p className="text-xs text-emerald-100 mt-1">
+          Preparação direcionada para <strong>{targetCourse}</strong> ({targetUniversity}).
+        </p>
+      </div>
 
-          <div className="bg-white p-3 rounded-xl border border-stone-200 shadow-2xs">
-            <div className="text-[11px] text-stone-500 font-semibold uppercase tracking-wider">Meta Semanal</div>
-            <div className="text-xl sm:text-2xl font-serif font-bold text-amber-900">{studyPlan.weeklyTargetHours}h</div>
-            <div className="text-[10px] text-stone-500">estudo focado por semana</div>
+      {/* Metrics Strip */}
+      <div className="grid grid-cols-3 bg-stone-50 border-b border-stone-200 text-center shrink-0">
+        <div className="p-3 sm:p-4 border-r border-stone-200">
+          <div className="text-[11px] text-stone-500 uppercase tracking-wider font-semibold">Tempo Restante</div>
+          <div className="text-lg sm:text-xl font-bold font-mono text-emerald-900 mt-0.5">
+            {studyPlan.daysRemaining}d
           </div>
-
-          <div className="bg-white p-3 rounded-xl border border-stone-200 shadow-2xs">
-            <div className="text-[11px] text-stone-500 font-semibold uppercase tracking-wider">Cumprimento</div>
-            <div className="text-xl sm:text-2xl font-serif font-bold text-emerald-700">{progressPct}%</div>
-            <div className="text-[10px] text-stone-500">{completedCount} de {studyPlan.tasks.length} metas feitas</div>
-          </div>
+          <div className="text-[10px] text-stone-500">até às provas</div>
         </div>
 
-        {/* Scrollable Tasks Body */}
-        <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-4">
-          
-          {/* Matérias em Destaque Box */}
+        <div className="p-3 sm:p-4 border-r border-stone-200">
+          <div className="text-[11px] text-stone-500 uppercase tracking-wider font-semibold">Meta Semanal</div>
+          <div className="text-lg sm:text-xl font-bold font-mono text-stone-900 mt-0.5">
+            {studyPlan.weeklyTargetHours}h
+          </div>
+          <div className="text-[10px] text-stone-500">dedicação semanal</div>
+        </div>
+
+        <div className="p-3 sm:p-4">
+          <div className="text-[11px] text-stone-500 uppercase tracking-wider font-semibold">Cumprimento</div>
+          <div className="text-lg sm:text-xl font-bold font-mono text-emerald-700 mt-0.5">
+            {progressPct}%
+          </div>
+          <div className="text-[10px] text-stone-500">
+            {completedCount}/{studyPlan.tasks.length} metas
+          </div>
+        </div>
+      </div>
+
+      {/* Body */}
+      <div className={embedded ? 'p-5 sm:p-6 space-y-5' : 'flex-1 overflow-y-auto p-5 sm:p-6 space-y-5'}>
+        {realSubjectDiagnostic && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-            <div className="p-3.5 bg-emerald-50/70 border border-emerald-200 rounded-xl space-y-1">
+            <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl space-y-1">
               <span className="font-bold text-emerald-950 flex items-center space-x-1">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-800" />
-                <span>Matérias Dominadas (Alto Rendimento)</span>
+                <TrendingUp className="w-3.5 h-3.5 text-emerald-700" />
+                <span>Pontos Fortes:</span>
               </span>
-              <p className="text-stone-700">Funções Reais (85%), Logaritmos (78%), Interpretação Textual (80%).</p>
+              <p className="text-emerald-900 font-medium">
+                {realSubjectDiagnostic.strong.length > 0
+                  ? realSubjectDiagnostic.strong.map(s => `${s.subject} (${s.avg}/20)`).join(', ')
+                  : 'Sem disciplinas acima de 14 val. ainda.'}
+              </p>
             </div>
 
-            <div className="p-3.5 bg-amber-50/70 border border-amber-200 rounded-xl space-y-1">
+            <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl space-y-1">
               <span className="font-bold text-amber-950 flex items-center space-x-1">
-                <AlertTriangle className="w-3.5 h-3.5 text-amber-800" />
-                <span>Matérias com Necessidade de Atenção</span>
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-700" />
+                <span>Disciplinas para Reforço:</span>
               </span>
-              <p className="text-stone-700">Trigonometria (45%), Cinemática e Leis de Newton (52%).</p>
+              <p className="text-amber-900 font-medium">
+                {realSubjectDiagnostic.attention.length > 0
+                  ? realSubjectDiagnostic.attention.map(s => `${s.subject} (${s.avg}/20)`).join(', ')
+                  : 'Todas as disciplinas praticadas estão na meta.'}
+              </p>
             </div>
           </div>
+        )}
 
-          {/* Tasks List */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between pt-2">
-              <h3 className="font-serif font-bold text-sm sm:text-base text-black">
-                Roteiro Semanal de Atividades
-              </h3>
-              <button
-                onClick={() => setShowAddForm(prev => !prev)}
-                className="text-xs text-emerald-850 hover:text-emerald-950 font-bold flex items-center space-x-1 cursor-pointer"
-              >
-                <PlusCircle className="w-4 h-4" />
-                <span>{showAddForm ? 'Fechar Formulário' : '+ Adicionar Meta'}</span>
-              </button>
-            </div>
+        {/* Tasks List */}
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h4 className="font-serif font-bold text-sm sm:text-base text-stone-900">
+              Roteiro Semanal ({studyPlan.tasks.length})
+            </h4>
+            <button
+              type="button"
+              onClick={() => setShowAddForm(prev => !prev)}
+              className="px-3 py-1.5 rounded-lg border border-stone-300 hover:border-emerald-700 text-xs font-semibold text-stone-700 hover:text-emerald-900 flex items-center space-x-1 cursor-pointer transition"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>{showAddForm ? 'Fechar' : 'Adicionar Meta'}</span>
+            </button>
+          </div>
 
-            {/* Add Task Form */}
-            {showAddForm && (
-              <form onSubmit={handleAddTask} className="p-4 bg-stone-50 border border-stone-200 rounded-xl space-y-3 animate-fade-in">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <div className="space-y-1 text-xs">
-                    <label className="font-bold text-black">Dia da Semana</label>
-                    <select
-                      value={newTaskDay}
-                      onChange={(e) => setNewTaskDay(e.target.value)}
-                      className="w-full p-2 border border-stone-300 rounded-lg bg-white text-black"
-                    >
-                      {['Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado', 'Domingo'].map(d => (
-                        <option key={d} value={d}>{d}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="space-y-1 text-xs">
-                    <label className="font-bold text-black">Disciplina</label>
-                    <select
-                      value={newTaskSubject}
-                      onChange={(e) => setNewTaskSubject(e.target.value)}
-                      className="w-full p-2 border border-stone-300 rounded-lg bg-white text-black"
-                    >
-                      {['Matemática', 'Física', 'Português', 'Química', 'Biologia', 'História', 'Geografia', 'Simulado'].map(s => (
-                        <option key={s} value={s}>{s}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="space-y-1 text-xs">
-                    <label className="font-bold text-black">Duração (minutos)</label>
-                    <input
-                      type="number"
-                      min="15"
-                      max="240"
-                      value={newTaskDuration}
-                      onChange={(e) => setNewTaskDuration(Number(e.target.value))}
-                      className="w-full p-2 border border-stone-300 rounded-lg bg-white text-black"
-                    />
-                  </div>
+          {showAddForm && (
+            <form onSubmit={handleAddTask} className="p-4 bg-stone-50 border border-stone-200 rounded-xl space-y-3 animate-fade-in">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div className="space-y-1 text-xs">
+                  <label className="font-bold text-stone-700 block">Dia da Semana</label>
+                  <select
+                    value={newTaskDay}
+                    onChange={(e) => setNewTaskDay(e.target.value)}
+                    className="w-full p-2 border border-stone-300 rounded-lg bg-white text-stone-900"
+                  >
+                    {['Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado', 'Domingo'].map(d => (
+                      <option key={d} value={d}>{d}</option>
+                    ))}
+                  </select>
                 </div>
 
                 <div className="space-y-1 text-xs">
-                  <label className="font-bold text-black">Assunto / Matéria a Estudar *</label>
+                  <label className="font-bold text-stone-700 block">Disciplina</label>
+                  <select
+                    value={newTaskSubject}
+                    onChange={(e) => setNewTaskSubject(e.target.value)}
+                    className="w-full p-2 border border-stone-300 rounded-lg bg-white text-stone-900"
+                  >
+                    {['Matemática', 'Física', 'Português', 'Química', 'Biologia', 'História', 'Geografia', 'Simulado'].map(s => (
+                      <option key={s} value={s}>{s}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1 text-xs">
+                  <label className="font-bold text-stone-700 block">Duração (min)</label>
                   <input
-                    type="text"
-                    required
-                    placeholder="Ex: Resolver 10 exercícios de Trigonometria da UEM 2024"
-                    value={newTaskTopic}
-                    onChange={(e) => setNewTaskTopic(e.target.value)}
-                    className="w-full p-2 border border-stone-300 rounded-lg bg-white text-black"
+                    type="number"
+                    min="15"
+                    max="240"
+                    value={newTaskDuration}
+                    onChange={(e) => setNewTaskDuration(Number(e.target.value))}
+                    className="w-full p-2 border border-stone-300 rounded-lg bg-white text-stone-900 font-mono"
                   />
                 </div>
+              </div>
 
-                <div className="flex justify-end space-x-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setShowAddForm(false)}
-                    className="px-3 py-1.5 border border-stone-300 text-black rounded-lg text-xs"
-                  >
-                    Cancelar
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-4 py-1.5 bg-emerald-800 hover:bg-emerald-900 text-white rounded-lg text-xs font-bold"
-                  >
-                    Salvar Meta
-                  </button>
-                </div>
-              </form>
-            )}
+              <div className="space-y-1 text-xs">
+                <label className="font-bold text-stone-700 block">Assunto / Atividade *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Ex: Resolver 10 exercícios de Trigonometria da UEM 2024"
+                  value={newTaskTopic}
+                  onChange={(e) => setNewTaskTopic(e.target.value)}
+                  className="w-full p-2 border border-stone-300 rounded-lg bg-white text-stone-900"
+                />
+              </div>
 
-            {/* List */}
+              <div className="flex justify-end space-x-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowAddForm(false)}
+                  className="px-3 py-1.5 border border-stone-300 bg-white hover:bg-stone-100 text-stone-700 rounded-lg text-xs font-semibold cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-1.5 bg-emerald-850 hover:bg-emerald-950 text-white rounded-lg text-xs font-bold cursor-pointer"
+                >
+                  Guardar Meta
+                </button>
+              </div>
+            </form>
+          )}
+
+          {studyPlan.tasks.length === 0 ? (
+            <div className="p-6 text-center text-xs text-stone-500 border border-dashed border-stone-300 rounded-xl">
+              Ainda não tem metas semanais definidas. Clique em "Adicionar Meta" para planear o seu estudo.
+            </div>
+          ) : (
             <div className="space-y-2">
               {studyPlan.tasks.map(task => (
                 <div
@@ -254,57 +315,115 @@ export const StudyPlanModal: React.FC<StudyPlanModalProps> = ({
                   onClick={() => toggleTask(task.id)}
                   className={`p-3.5 rounded-xl border transition cursor-pointer flex items-center justify-between gap-3 ${
                     task.completed
-                      ? 'bg-emerald-50/50 border-emerald-300 text-stone-500'
-                      : 'bg-white border-stone-200 hover:border-emerald-600 shadow-2xs'
+                      ? 'bg-stone-50 border-stone-200 text-stone-500'
+                      : 'bg-white border-stone-200 hover:border-emerald-700'
                   }`}
                 >
-                  <div className="flex items-center space-x-3">
-                    <div className={`w-5 h-5 rounded-md border flex items-center justify-center transition ${
-                      task.completed ? 'bg-emerald-800 border-emerald-900 text-white' : 'border-stone-300 bg-white'
-                    }`}>
-                      {task.completed && <CheckCircle2 className="w-4 h-4" />}
+                  <div className="flex items-center space-x-3 min-w-0">
+                    <div
+                      className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition ${
+                        task.completed
+                          ? 'bg-emerald-700 border-emerald-700 text-white'
+                          : 'border-stone-300 bg-white'
+                      }`}
+                    >
+                      {task.completed && <Check className="w-3.5 h-3.5" />}
                     </div>
 
-                    <div>
-                      <div className="flex items-center space-x-2">
-                        <span className="text-[10px] uppercase font-bold text-stone-500">{task.day}</span>
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-stone-100 text-stone-700 font-semibold">{task.subject}</span>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-stone-500">
+                        <span className="font-bold text-stone-700">{task.day}</span>
+                        <span>·</span>
+                        <span className="text-emerald-800 font-semibold">{task.subject}</span>
                         {task.priority === 'Alta' && (
-                          <span className="text-[9px] px-1 py-0.5 rounded bg-rose-100 text-rose-800 font-bold uppercase">Urgente</span>
+                          <>
+                            <span>·</span>
+                            <span className="text-rose-700 font-bold">Alta Prioridade</span>
+                          </>
                         )}
                       </div>
-                      <div className={`font-serif font-bold text-xs sm:text-sm text-black ${task.completed ? 'line-through opacity-70' : ''}`}>
+                      <div className={`font-semibold text-xs sm:text-sm text-stone-900 truncate ${task.completed ? 'line-through text-stone-500' : ''}`}>
                         {task.topic}
                       </div>
                     </div>
                   </div>
 
-                  <div className="flex items-center space-x-1 text-xs text-stone-500 font-mono shrink-0">
-                    <Clock className="w-3.5 h-3.5" />
-                    <span>{task.durationMinutes}m</span>
+                  <div className="flex items-center space-x-2 text-xs text-stone-500 font-mono shrink-0">
+                    <div className="flex items-center space-x-1">
+                      <Clock className="w-3.5 h-3.5" />
+                      <span>{task.durationMinutes}m</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        deleteTask(task.id);
+                      }}
+                      title="Remover meta"
+                      aria-label="Remover meta"
+                      className="p-1.5 text-stone-400 hover:text-rose-700 rounded-lg hover:bg-rose-50 transition cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 </div>
               ))}
             </div>
-
-          </div>
-
+          )}
         </div>
+      </div>
 
-        {/* Footer */}
-        <div className="shrink-0 bg-white border-t border-stone-200 p-4 flex justify-between items-center text-xs">
-          <span className="text-stone-500">
-            O plano recalcula as prioridades conforme o seu progresso nos simulados.
+      {/* Footer (only in modal mode) */}
+      {!embedded && onClose && (
+        <div className="shrink-0 bg-stone-50 border-t border-stone-200 px-5 py-3.5 flex justify-between items-center gap-3 text-xs">
+          <span className="text-stone-500 hidden sm:inline">
+            As alterações são guardadas automaticamente.
           </span>
           <button
+            type="button"
             onClick={onClose}
-            className="px-5 py-2 bg-emerald-850 hover:bg-emerald-950 text-white rounded-xl font-bold cursor-pointer transition shadow-xs"
+            className="ml-auto px-5 py-2 bg-emerald-850 hover:bg-emerald-950 text-white rounded-xl font-bold cursor-pointer transition"
           >
-            Concluir & Praticar
+            Concluir
           </button>
         </div>
+      )}
+    </div>
+  );
+};
 
-      </div>
+interface StudyPlanModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  targetCourse: string;
+  targetUniversity: string;
+  studyPlan?: StudyPlan;
+  onSavePlan?: (updated: StudyPlan) => void;
+  attempts?: ExamAttemptRecord[];
+}
+
+export const StudyPlanModal: React.FC<StudyPlanModalProps> = ({
+  isOpen,
+  onClose,
+  targetCourse,
+  targetUniversity,
+  studyPlan,
+  onSavePlan,
+  attempts
+}) => {
+  if (!isOpen) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/60 backdrop-blur-xs p-3 sm:p-4 animate-fade-in">
+      <StudyPlanPanel
+        targetCourse={targetCourse}
+        targetUniversity={targetUniversity}
+        studyPlan={studyPlan}
+        onSavePlan={onSavePlan}
+        onClose={onClose}
+        embedded={false}
+        attempts={attempts}
+      />
     </div>
   );
 };

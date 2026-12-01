@@ -27,6 +27,7 @@ import {
   Cloud,
   LogIn,
   RefreshCw,
+  Check,
 } from 'lucide-react';
 import { useFirebase } from '../contexts/FirebaseContext';
 import {
@@ -558,48 +559,48 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/75 backdrop-blur-sm p-2 sm:p-4 overflow-y-auto font-sans">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/60 backdrop-blur-xs p-3 sm:p-4 overflow-y-auto font-sans">
       <div className="bg-white rounded-2xl max-w-xl w-full border border-stone-200 shadow-2xl my-auto overflow-hidden animate-fade-in flex flex-col max-h-[92vh]">
         {/* Top Header */}
         <div
           className={`${
-            mode === 'admin' ? 'bg-slate-900' : 'bg-emerald-950'
-          } text-white p-5 sm:p-6 relative shrink-0 transition-colors`}
+            mode === 'admin' ? 'bg-rose-950' : 'bg-emerald-850'
+          } text-white p-5 sm:p-6 relative shrink-0`}
         >
           <button
             type="button"
             onClick={onClose}
-            aria-label="Fechar"
-            className="absolute top-5 right-5 text-white/70 hover:text-white p-1 rounded-lg hover:bg-white/10 transition cursor-pointer"
+            aria-label="Fechar janela de autenticação"
+            className="absolute top-4 right-4 text-emerald-200 hover:text-white p-1.5 rounded-lg hover:bg-white/10 transition cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
 
-          <div className="flex items-center space-x-2 text-xs text-amber-300 font-mono tracking-wider uppercase mb-1">
+          <div className="flex items-center space-x-2 text-xs text-amber-300 font-bold tracking-wider uppercase mb-1">
             <ShieldCheck className="w-4 h-4" />
             <span>
               {mode === 'admin'
                 ? 'Acesso Administrativo Restrito · Exame Master'
-                : 'Portal Oficial Exame Master · Autenticação'}
+                : 'Portal Exame Master · Autenticação'}
             </span>
           </div>
 
-          <h2 className="text-xl sm:text-2xl font-serif font-bold text-white tracking-tight">
+          <h2 className="text-xl sm:text-2xl font-serif font-bold text-white pr-8">
             {mode === 'login' && 'Entrar no Exame Master'}
-            {mode === 'register' && 'Cadastro de Novo Aluno'}
-            {mode === 'accept_invite' && 'Ativar Convite de Professor'}
-            {mode === 'admin' && 'Autenticação Exclusiva do Administrador'}
+            {mode === 'register' && 'Criar Conta de Aluno'}
+            {mode === 'accept_invite' && 'Ativar Convite Docente'}
+            {mode === 'admin' && 'Autenticação Administrativa'}
           </h2>
-          <p className="text-xs sm:text-sm text-white/80 mt-1">
+          <p className="text-xs text-stone-200 mt-1 leading-relaxed">
             {mode === 'admin'
-              ? 'Área restrita e separada do acesso público. Apenas a identidade administrativa autorizada é aceite.'
-              : 'O cadastro público cria exclusivamente contas de Aluno. Professores entram mediante convite administrativo.'}
+              ? 'Área restrita e isolada do portal público. Apenas a identidade administrativa autorizada é aceite.'
+              : 'O cadastro público cria exclusivamente contas de Aluno. Professores activam a conta por convite.'}
           </p>
         </div>
 
         {/* Mode Switcher Tabs (hidden in exclusive Admin view) */}
         {mode !== 'admin' && (
-          <div className="flex border-b border-stone-200 bg-stone-50 px-4 sm:px-6 pt-3 text-xs font-semibold shrink-0 gap-1 overflow-x-auto no-scrollbar">
+          <div className="flex border-b border-stone-200 bg-stone-50 px-4 sm:px-6 pt-2 text-xs font-bold shrink-0 gap-1 overflow-x-auto no-scrollbar">
             <button
               type="button"
               onClick={() => {
@@ -607,13 +608,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 setErrorMsg(null);
                 setInfoMsg(null);
               }}
-              className={`pb-3 px-3 sm:px-4 flex items-center space-x-2 border-b-2 transition whitespace-nowrap cursor-pointer ${
+              className={`pb-2.5 pt-1.5 px-3 sm:px-4 flex items-center space-x-1.5 border-b-2 transition whitespace-nowrap cursor-pointer ${
                 mode === 'login'
-                  ? 'border-emerald-800 text-emerald-900 font-bold'
+                  ? 'border-emerald-800 text-emerald-950'
                   : 'border-transparent text-stone-500 hover:text-stone-800'
               }`}
             >
-              <LogIn className="w-4 h-4" />
+              <LogIn className="w-3.5 h-3.5" />
               <span>Entrar</span>
             </button>
 
@@ -624,13 +625,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 setErrorMsg(null);
                 setInfoMsg(null);
               }}
-              className={`pb-3 px-3 sm:px-4 flex items-center space-x-2 border-b-2 transition whitespace-nowrap cursor-pointer ${
+              className={`pb-2.5 pt-1.5 px-3 sm:px-4 flex items-center space-x-1.5 border-b-2 transition whitespace-nowrap cursor-pointer ${
                 mode === 'register'
-                  ? 'border-emerald-800 text-emerald-900 font-bold'
+                  ? 'border-emerald-800 text-emerald-950'
                   : 'border-transparent text-stone-500 hover:text-stone-800'
               }`}
             >
-              <UserPlus className="w-4 h-4" />
+              <UserPlus className="w-3.5 h-3.5" />
               <span>Cadastro (Alunos)</span>
             </button>
 
@@ -641,32 +642,32 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 setErrorMsg(null);
                 setInfoMsg(null);
               }}
-              className={`pb-3 px-3 sm:px-4 flex items-center space-x-2 border-b-2 transition whitespace-nowrap cursor-pointer ${
+              className={`pb-2.5 pt-1.5 px-3 sm:px-4 flex items-center space-x-1.5 border-b-2 transition whitespace-nowrap cursor-pointer ${
                 mode === 'accept_invite'
-                  ? 'border-amber-600 text-amber-900 font-bold'
+                  ? 'border-amber-500 text-stone-900'
                   : 'border-transparent text-stone-500 hover:text-stone-800'
               }`}
             >
-              <KeyRound className="w-4 h-4 text-amber-600" />
+              <KeyRound className="w-3.5 h-3.5 text-amber-600" />
               <span>Convite Docente</span>
             </button>
           </div>
         )}
 
-        {/* PENDING EMAIL VERIFICATION BANNER (for Email/Password Students) */}
+        {/* PENDING EMAIL VERIFICATION BANNER */}
         {pendingVerificationEmail && mode !== 'accept_invite' && mode !== 'admin' ? (
           <div className="p-6 space-y-5 overflow-y-auto flex-1">
-            <div className="bg-amber-50 border border-amber-200 rounded-2xl p-5 space-y-3 text-center">
-              <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center mx-auto">
+            <div className="bg-amber-50 border border-amber-200 rounded-xl p-5 space-y-3 text-center">
+              <div className="w-12 h-12 rounded-full bg-amber-100 text-amber-800 flex items-center justify-center mx-auto">
                 <Mail className="w-6 h-6" />
               </div>
-              <h3 className="font-serif font-bold text-lg text-stone-900">
+              <h3 className="font-serif font-bold text-base text-stone-900">
                 Confirme o seu endereço de E-mail
               </h3>
               <p className="text-xs text-stone-700 leading-relaxed">
                 Enviámos um link de verificação para{' '}
-                <strong className="font-mono text-emerald-900">{pendingVerificationEmail}</strong>.
-                Abra a sua caixa de entrada (ou spam), clique no link e depois confirme abaixo.
+                <strong className="font-mono text-stone-900">{pendingVerificationEmail}</strong>.
+                Abra a sua caixa de entrada (ou spam), clique no link e confirme abaixo.
               </p>
             </div>
 
@@ -698,10 +699,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     setErrorMsg(res.error || 'O e-mail ainda não foi confirmado.');
                   }
                 }}
-                className="w-full py-3 bg-emerald-800 hover:bg-emerald-900 text-white rounded-xl text-xs font-bold shadow-xs flex items-center justify-center space-x-2 cursor-pointer"
+                className="w-full py-2.5 bg-emerald-850 hover:bg-emerald-950 text-white rounded-xl text-xs font-bold flex items-center justify-center space-x-2 cursor-pointer transition"
               >
-                <CheckCircle2 className="w-4 h-4" />
-                <span>Já confirmei o meu e-mail — Aceder ao Painel</span>
+                <CheckCircle2 className="w-4 h-4 text-amber-300" />
+                <span>Já confirmei o meu e-mail — Aceder</span>
               </button>
 
               <div className="grid grid-cols-2 gap-2.5">
@@ -712,7 +713,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     if (res.ok) setInfoMsg(res.message);
                     else setErrorMsg(res.message);
                   }}
-                  className="py-2.5 border border-stone-300 hover:bg-stone-50 text-stone-800 rounded-xl text-xs font-semibold flex items-center justify-center space-x-1.5 cursor-pointer"
+                  className="py-2 border border-stone-300 hover:bg-stone-50 text-stone-700 rounded-xl text-xs font-semibold flex items-center justify-center space-x-1.5 cursor-pointer"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>Reenviar link</span>
@@ -725,7 +726,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     setErrorMsg(null);
                     setInfoMsg(null);
                   }}
-                  className="py-2.5 border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-800 rounded-xl text-xs font-semibold flex items-center justify-center space-x-1.5 cursor-pointer"
+                  className="py-2 border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-800 rounded-xl text-xs font-semibold flex items-center justify-center space-x-1.5 cursor-pointer"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                   <span>Usar outra conta</span>
@@ -735,19 +736,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </div>
         ) : (
           <>
-            {/* ======================================================== */}
-            {/* VIEW 1: ENTRAR (LOGIN ALUNOS E PROFESSORES) */}
-            {/* ======================================================== */}
+            {/* VIEW 1: ENTRAR */}
             {mode === 'login' && (
-              <div className="p-6 space-y-5 overflow-y-auto flex-1">
+              <div className="p-5 sm:p-6 space-y-5 overflow-y-auto flex-1">
                 {firebaseUser && cloudAccount && (
                   <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 flex items-center justify-between gap-3 text-xs">
-                    <div>
-                      <div className="font-bold text-emerald-950">
+                    <div className="min-w-0">
+                      <div className="font-bold text-emerald-950 truncate">
                         Sessão activa: {cloudAccount.name}
                       </div>
-                      <div className="text-emerald-800 font-mono text-[11px]">
-                        {cloudAccount.email} · Papel: {cloudAccount.role.toUpperCase()}
+                      <div className="text-emerald-800 font-mono text-[11px] truncate">
+                        {cloudAccount.email} · {cloudAccount.role.toUpperCase()}
                       </div>
                     </div>
                     <button
@@ -756,7 +755,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         onLogin(cloudAccount);
                         onClose();
                       }}
-                      className="px-3.5 py-2 bg-emerald-800 hover:bg-emerald-900 text-white rounded-lg font-bold cursor-pointer shrink-0"
+                      className="px-3.5 py-2 bg-emerald-850 hover:bg-emerald-950 text-white rounded-lg font-bold cursor-pointer shrink-0"
                     >
                       Continuar
                     </button>
@@ -779,8 +778,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
                 {!showResetBox ? (
                   <form onSubmit={handleLoginSubmit} className="space-y-4">
-                    <div className="space-y-1">
-                      <label className="text-xs font-bold text-stone-800">Endereço de E-mail *</label>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-bold text-stone-800 block">Endereço de E-mail *</label>
                       <input
                         type="email"
                         required
@@ -788,11 +787,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         placeholder="seu.email@exemplo.com"
                         value={loginEmail}
                         onChange={(e) => setLoginEmail(e.target.value)}
-                        className="w-full text-xs p-3 border border-stone-300 rounded-xl focus:outline-hidden focus:border-emerald-800 font-mono"
+                        className="w-full text-xs p-2.5 border border-stone-300 rounded-xl focus:outline-hidden focus:border-emerald-800 font-mono text-stone-900 bg-white"
                       />
                     </div>
 
-                    <div className="space-y-1">
+                    <div className="space-y-1.5">
                       <div className="flex items-center justify-between">
                         <label className="text-xs font-bold text-stone-800">Palavra-passe *</label>
                         <button
@@ -815,21 +814,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         placeholder="••••••••"
                         value={loginPassword}
                         onChange={(e) => setLoginPassword(e.target.value)}
-                        className="w-full text-xs p-3 border border-stone-300 rounded-xl focus:outline-hidden focus:border-emerald-800"
+                        className="w-full text-xs p-2.5 border border-stone-300 rounded-xl focus:outline-hidden focus:border-emerald-800 text-stone-900 bg-white"
                       />
                     </div>
 
                     <button
                       type="submit"
                       disabled={isLoggingIn}
-                      className="w-full py-3 bg-emerald-800 hover:bg-emerald-900 disabled:opacity-60 text-white rounded-xl text-xs font-bold shadow-xs flex items-center justify-center space-x-2 cursor-pointer transition"
+                      className="w-full py-2.5 bg-emerald-850 hover:bg-emerald-950 disabled:opacity-60 text-white rounded-xl text-xs font-bold flex items-center justify-center space-x-2 shadow-sm cursor-pointer transition"
                     >
-                      <LogIn className="w-4 h-4" />
+                      <LogIn className="w-4 h-4 text-amber-300" />
                       <span>{isLoggingIn ? 'A autenticar...' : 'Entrar na Plataforma'}</span>
                     </button>
                   </form>
                 ) : (
-                  <form onSubmit={handlePasswordResetSubmit} className="space-y-4 bg-stone-50 p-4 rounded-xl border border-stone-200">
+                  <form onSubmit={handlePasswordResetSubmit} className="space-y-3 bg-stone-50 p-4 rounded-xl border border-stone-200">
                     <div className="text-xs font-bold text-stone-900">Recuperar Palavra-passe</div>
                     <p className="text-xs text-stone-600">
                       Introduza o seu e-mail para receber o link oficial de redefinição de senha.
@@ -840,19 +839,19 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       placeholder="seu.email@exemplo.com"
                       value={resetEmail}
                       onChange={(e) => setResetEmail(e.target.value)}
-                      className="w-full text-xs p-2.5 border border-stone-300 rounded-lg font-mono bg-white"
+                      className="w-full text-xs p-2.5 border border-stone-300 rounded-lg font-mono bg-white text-stone-900"
                     />
                     <div className="flex space-x-2">
                       <button
                         type="button"
                         onClick={() => setShowResetBox(false)}
-                        className="flex-1 py-2 border border-stone-300 rounded-lg text-xs font-semibold text-stone-700 hover:bg-white cursor-pointer"
+                        className="flex-1 py-2 border border-stone-300 bg-white rounded-lg text-xs font-semibold text-stone-700 hover:bg-stone-100 cursor-pointer"
                       >
                         Voltar
                       </button>
                       <button
                         type="submit"
-                        className="flex-1 py-2 bg-emerald-800 hover:bg-emerald-900 text-white rounded-lg text-xs font-bold cursor-pointer"
+                        className="flex-1 py-2 bg-emerald-850 hover:bg-emerald-950 text-white rounded-lg text-xs font-bold cursor-pointer"
                       >
                         Enviar Link
                       </button>
@@ -863,7 +862,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <div className="relative flex py-1 items-center">
                   <div className="grow border-t border-stone-200" />
                   <span className="shrink mx-3 text-[11px] text-stone-400 uppercase font-semibold">
-                    ou continuar com
+                    ou
                   </span>
                   <div className="grow border-t border-stone-200" />
                 </div>
@@ -880,19 +879,19 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       onClose();
                     }
                   }}
-                  className="w-full py-2.5 bg-white hover:bg-stone-50 border border-stone-300 text-stone-900 rounded-xl text-xs font-bold flex items-center justify-center space-x-2 cursor-pointer transition"
+                  className="w-full py-2.5 bg-white hover:bg-stone-50 border border-stone-300 text-stone-900 rounded-xl text-xs font-bold flex items-center justify-center space-x-2 shadow-2xs cursor-pointer transition"
                 >
-                  <Cloud className="w-4 h-4 text-emerald-800" />
+                  <Cloud className="w-4 h-4 text-emerald-700" />
                   <span>{isLoggingIn ? 'A autenticar...' : 'Entrar com Conta Google'}</span>
                 </button>
 
-                <div className="pt-3 border-t border-stone-200 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs">
+                <div className="pt-3 border-t border-stone-100 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
                   <button
                     type="button"
                     onClick={() => setMode('register')}
-                    className="text-emerald-900 font-bold hover:underline cursor-pointer"
+                    className="text-emerald-800 font-bold hover:underline cursor-pointer"
                   >
-                    É aluno novo? Criar conta gratuita →
+                    É aluno novo? Criar conta gratuita
                   </button>
 
                   <button
@@ -902,7 +901,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       setErrorMsg(null);
                       setInfoMsg(null);
                     }}
-                    className="text-stone-500 hover:text-slate-900 font-semibold flex items-center space-x-1 cursor-pointer"
+                    className="text-stone-500 hover:text-rose-700 font-semibold flex items-center space-x-1 cursor-pointer"
                   >
                     <Lock className="w-3 h-3" />
                     <span>Acesso administrativo</span>
@@ -911,23 +910,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </div>
             )}
 
-            {/* ======================================================== */}
             {/* VIEW 2: CADASTRO PÚBLICO — EXCLUSIVO PARA ALUNOS */}
-            {/* ======================================================== */}
             {mode === 'register' && (
               <form onSubmit={handleStudentSubmit} className="flex flex-col flex-1 overflow-hidden">
-                <div className="p-6 space-y-4 overflow-y-auto flex-1">
+                <div className="p-5 sm:p-6 space-y-4 overflow-y-auto flex-1">
                   <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 flex items-start space-x-3 text-xs text-emerald-950">
-                    <GraduationCap className="w-5 h-5 text-emerald-800 shrink-0 mt-0.5" />
+                    <GraduationCap className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
                     <div>
                       <span className="font-bold block">Cadastro Exclusivo de Alunos</span>
-                      <span className="text-emerald-900/90 leading-relaxed">
-                        Todas as contas criadas por este formulário recebem automaticamente o papel{' '}
-                        <strong>ALUNO</strong>. Professores convidados devem usar a aba{' '}
+                      <span className="text-emerald-800 leading-relaxed">
+                        Contas criadas aqui recebem o papel <strong>ALUNO</strong>. Professores utilizam{' '}
                         <button
                           type="button"
                           onClick={() => setMode('accept_invite')}
-                          className="text-amber-800 font-bold underline cursor-pointer"
+                          className="text-emerald-950 font-bold underline cursor-pointer"
                         >
                           Convite Docente
                         </button>
@@ -945,33 +941,33 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1">
-                      <label className="text-xs font-bold text-stone-800">Nome Completo *</label>
+                      <label className="text-xs font-bold text-stone-800 block">Nome Completo *</label>
                       <input
                         type="text"
                         required
                         placeholder="Ex: Armando Cossa"
                         value={studentName}
                         onChange={(e) => setStudentName(e.target.value)}
-                        className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800"
+                        className="w-full text-xs p-2.5 border border-stone-300 rounded-xl focus:outline-hidden focus:border-emerald-800 text-stone-900"
                       />
                     </div>
 
                     <div className="space-y-1">
-                      <label className="text-xs font-bold text-stone-800">Email *</label>
+                      <label className="text-xs font-bold text-stone-800 block">E-mail *</label>
                       <input
                         type="email"
                         required
                         placeholder="seu.email@exemplo.com"
                         value={studentEmail}
                         onChange={(e) => setStudentEmail(e.target.value)}
-                        className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800 font-mono"
+                        className="w-full text-xs p-2.5 border border-stone-300 rounded-xl focus:outline-hidden focus:border-emerald-800 font-mono text-stone-900"
                       />
                     </div>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1">
-                      <label className="text-xs font-bold text-stone-800">Senha * (mín. 6 caracteres)</label>
+                      <label className="text-xs font-bold text-stone-800 block">Senha * (mín. 6 caracteres)</label>
                       <input
                         type="password"
                         required
@@ -979,12 +975,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         placeholder="••••••••"
                         value={studentPassword}
                         onChange={(e) => setStudentPassword(e.target.value)}
-                        className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800"
+                        className="w-full text-xs p-2.5 border border-stone-300 rounded-xl focus:outline-hidden focus:border-emerald-800 text-stone-900"
                       />
                     </div>
 
                     <div className="space-y-1">
-                      <label className="text-xs font-bold text-stone-800">Confirmação da Senha *</label>
+                      <label className="text-xs font-bold text-stone-800 block">Confirmar Senha *</label>
                       <input
                         type="password"
                         required
@@ -992,24 +988,24 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         placeholder="••••••••"
                         value={studentConfirmPassword}
                         onChange={(e) => setStudentConfirmPassword(e.target.value)}
-                        className="w-full text-xs p-2.5 border border-stone-300 rounded-lg focus:outline-hidden focus:border-emerald-800"
+                        className="w-full text-xs p-2.5 border border-stone-300 rounded-xl focus:outline-hidden focus:border-emerald-800 text-stone-900"
                       />
                     </div>
                   </div>
 
                   {/* Academic Target Metadata */}
-                  <div className="space-y-3 pt-2 border-t border-stone-200">
-                    <div className="text-xs font-bold text-stone-500 uppercase tracking-wider">
+                  <div className="space-y-3 pt-3 border-t border-stone-200">
+                    <div className="text-[11px] font-bold text-stone-500 uppercase tracking-wider">
                       Metas de Admissão Universitária
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div className="space-y-1">
-                        <label className="text-xs font-bold text-stone-800">Universidade Pretendida</label>
+                        <label className="text-xs font-bold text-stone-800 block">Universidade Pretendida</label>
                         <select
                           value={studentUniversity}
                           onChange={(e) => setStudentUniversity(e.target.value)}
-                          className="w-full text-xs p-2.5 border border-stone-300 rounded-lg bg-white"
+                          className="w-full text-xs p-2.5 border border-stone-300 rounded-xl bg-white text-stone-900"
                         >
                           {UNIVERSITIES.map((u) => (
                             <option key={u.code} value={u.name}>
@@ -1020,34 +1016,34 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       </div>
 
                       <div className="space-y-1">
-                        <label className="text-xs font-bold text-stone-800">Curso Pretendido</label>
+                        <label className="text-xs font-bold text-stone-800 block">Curso Pretendido</label>
                         <input
                           type="text"
                           placeholder="Ex: Engenharia Informática"
                           value={studentCourse}
                           onChange={(e) => setStudentCourse(e.target.value)}
-                          className="w-full text-xs p-2.5 border border-stone-300 rounded-lg"
+                          className="w-full text-xs p-2.5 border border-stone-300 rounded-xl text-stone-900"
                         />
                       </div>
                     </div>
 
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                       <div className="space-y-1">
-                        <label className="text-xs font-bold text-stone-800">Contacto</label>
+                        <label className="text-xs font-bold text-stone-800 block">Contacto</label>
                         <input
                           type="text"
                           value={studentPhone}
                           onChange={(e) => setStudentPhone(e.target.value)}
-                          className="w-full text-xs p-2.5 border border-stone-300 rounded-lg font-mono"
+                          className="w-full text-xs p-2.5 border border-stone-300 rounded-xl font-mono text-stone-900"
                         />
                       </div>
 
                       <div className="space-y-1">
-                        <label className="text-xs font-bold text-stone-800">Província</label>
+                        <label className="text-xs font-bold text-stone-800 block">Província</label>
                         <select
                           value={studentProvince}
                           onChange={(e) => setStudentProvince(e.target.value)}
-                          className="w-full text-xs p-2.5 border border-stone-300 rounded-lg bg-white"
+                          className="w-full text-xs p-2.5 border border-stone-300 rounded-xl bg-white text-stone-900"
                         >
                           {MOZ_PROVINCES.map((p) => (
                             <option key={p} value={p}>
@@ -1058,13 +1054,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       </div>
 
                       <div className="space-y-1 col-span-2 sm:col-span-1">
-                        <label className="text-xs font-bold text-stone-800">Ano / Meta</label>
+                        <label className="text-xs font-bold text-stone-800 block">Ano / Meta (0–20)</label>
                         <div className="flex space-x-1.5">
                           <input
                             type="number"
                             value={studentYear}
                             onChange={(e) => setStudentYear(Number(e.target.value))}
-                            className="w-1/2 text-xs p-2 border border-stone-300 rounded-lg font-mono"
+                            className="w-1/2 text-xs p-2 border border-stone-300 rounded-xl font-mono text-stone-900"
                           />
                           <input
                             type="number"
@@ -1073,15 +1069,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                             max="20"
                             value={studentCutoffScore}
                             onChange={(e) => setStudentCutoffScore(Number(e.target.value))}
-                            className="w-1/2 text-xs p-2 border border-stone-300 rounded-lg font-mono"
+                            className="w-1/2 text-xs p-2 border border-stone-300 rounded-xl font-mono text-stone-900"
                           />
                         </div>
                       </div>
                     </div>
 
-                    <div className="space-y-1">
-                      <label className="text-xs font-bold text-stone-800">Disciplinas de Preparação:</label>
-                      <div className="flex flex-wrap gap-1.5 pt-1">
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-bold text-stone-800 block">Disciplinas de Preparação</label>
+                      <div className="flex flex-wrap gap-1.5 pt-0.5">
                         {SUBJECTS.map((sub) => {
                           const isChecked = studentSubjects.includes(sub);
                           return (
@@ -1089,14 +1085,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                               type="button"
                               key={sub}
                               onClick={() => toggleStudentSubject(sub)}
-                              className={`px-3 py-1 text-xs rounded-full border transition cursor-pointer ${
+                              className={`px-3 py-1.5 text-xs rounded-lg border transition flex items-center space-x-1 cursor-pointer ${
                                 isChecked
-                                  ? 'bg-emerald-800 text-white border-emerald-900 font-semibold'
-                                  : 'bg-stone-50 text-stone-700 border-stone-200 hover:border-stone-300'
+                                  ? 'bg-emerald-850 text-white border-emerald-950 font-bold shadow-2xs'
+                                  : 'bg-stone-50 text-stone-700 border-stone-200 hover:bg-stone-100'
                               }`}
                             >
-                              {isChecked && '✓ '}
-                              {sub}
+                              {isChecked && <Check className="w-3.5 h-3.5 text-amber-300" />}
+                              <span>{sub}</span>
                             </button>
                           );
                         })}
@@ -1105,7 +1101,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   </div>
                 </div>
 
-                <div className="shrink-0 bg-white border-t border-stone-200 px-5 sm:px-6 py-4 flex items-center justify-between gap-3">
+                <div className="shrink-0 bg-stone-50 border-t border-stone-200 px-5 sm:px-6 py-3.5 flex items-center justify-between gap-3">
                   <button
                     type="button"
                     onClick={() => setMode('login')}
@@ -1118,35 +1114,33 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     <button
                       type="button"
                       onClick={onClose}
-                      className="px-4 py-2 border border-stone-300 text-stone-700 hover:bg-stone-50 rounded-xl text-xs font-semibold cursor-pointer"
+                      className="px-4 py-2 border border-stone-300 bg-white text-stone-700 hover:bg-stone-100 rounded-xl text-xs font-semibold cursor-pointer"
                     >
                       Cancelar
                     </button>
                     <button
                       type="submit"
                       disabled={isLoggingIn}
-                      className="px-6 py-2.5 bg-emerald-800 hover:bg-emerald-900 disabled:opacity-60 text-white rounded-xl text-xs font-bold shadow-xs flex items-center space-x-1.5 cursor-pointer"
+                      className="px-5 py-2 bg-emerald-850 hover:bg-emerald-950 disabled:opacity-60 text-white rounded-xl text-xs font-bold flex items-center space-x-1.5 shadow-sm cursor-pointer"
                     >
-                      <span>{isLoggingIn ? 'A criar conta...' : 'Criar Conta de Aluno'}</span>
-                      <ArrowRight className="w-4 h-4" />
+                      <span>{isLoggingIn ? 'A criar conta...' : 'Criar Conta'}</span>
+                      <ArrowRight className="w-3.5 h-3.5 text-amber-300" />
                     </button>
                   </div>
                 </div>
               </form>
             )}
 
-            {/* ======================================================== */}
             {/* VIEW 3: ATIVAR CONVITE DOCENTE */}
-            {/* ======================================================== */}
             {mode === 'accept_invite' && (
               <div className="flex flex-col flex-1 overflow-hidden">
-                <div className="p-6 space-y-4 overflow-y-auto flex-1">
-                  <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-start space-x-3 text-xs text-amber-950">
+                <div className="p-5 sm:p-6 space-y-4 overflow-y-auto flex-1">
+                  <div className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 flex items-start space-x-3 text-xs text-amber-950">
                     <KeyRound className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
-                    <div className="space-y-1">
-                      <span className="font-bold text-sm block">Ativação Exclusiva por Convite</span>
-                      <p className="leading-relaxed text-amber-900/90">
-                        Professores não possuem cadastro público. Introduza o token seguro recebido do Administrador para activar o seu perfil docente.
+                    <div className="space-y-0.5">
+                      <span className="font-bold block">Ativação Exclusiva por Convite</span>
+                      <p className="leading-relaxed text-amber-900">
+                        Professores não possuem cadastro público. Introduza o token emitido pelo Administrador para activar o seu perfil docente.
                       </p>
                     </div>
                   </div>
@@ -1173,38 +1167,38 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   )}
 
                   {!validatedInvite ? (
-                    <div className="space-y-4 bg-stone-50 p-5 rounded-2xl border border-stone-200">
-                      <div className="space-y-1">
+                    <div className="space-y-4 bg-stone-50 p-4 rounded-xl border border-stone-200">
+                      <div className="space-y-1.5">
                         <label className="text-xs font-bold text-stone-800 block">
                           Token de Convite Administrativo *
                         </label>
-                        <div className="flex items-center space-x-2">
+                        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                           <input
                             type="text"
                             placeholder="MZ-PROF-XXXX-XXXX"
                             value={inviteTokenInput}
                             onChange={(e) => setInviteTokenInput(e.target.value.toUpperCase())}
-                            className="flex-1 text-sm p-3 border border-stone-300 rounded-xl font-mono uppercase font-bold text-slate-900 bg-white focus:outline-hidden focus:border-amber-600"
+                            className="flex-1 text-sm p-2.5 border border-stone-300 rounded-xl font-mono uppercase font-bold text-stone-900 bg-white focus:outline-hidden focus:border-emerald-800"
                           />
                           <button
                             type="button"
                             disabled={isValidatingCloudToken}
                             onClick={() => void validateToken(inviteTokenInput)}
-                            className="px-5 py-3 bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white rounded-xl text-xs font-bold cursor-pointer flex items-center space-x-1.5 shrink-0"
+                            className="px-4 py-2.5 bg-emerald-850 hover:bg-emerald-950 disabled:opacity-60 text-white rounded-xl text-xs font-bold cursor-pointer flex items-center justify-center space-x-1.5 shrink-0"
                           >
-                            <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                            <ShieldCheck className="w-4 h-4 text-amber-300" />
                             <span>{isValidatingCloudToken ? 'A validar...' : 'Validar Token'}</span>
                           </button>
                         </div>
                       </div>
 
                       {!firebaseUser && (
-                        <div className="p-3.5 bg-white border border-amber-200 rounded-xl space-y-3 text-xs">
+                        <div className="p-3.5 bg-white border border-stone-200 rounded-xl space-y-3 text-xs">
                           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                             <span className="text-stone-700">
-                              Para validar um convite emitido no Firebase, autentique-se primeiro com o e-mail convidado:
+                              Para validar um convite emitido no Firebase, autentique-se com o e-mail convidado:
                             </span>
-                            <div className="flex items-center gap-2 shrink-0">
+                            <div className="flex flex-wrap items-center gap-2 shrink-0">
                               <button
                                 type="button"
                                 onClick={() => {
@@ -1212,7 +1206,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                                   setErrorMsg(null);
                                   setShowTeacherEmailAuth((prev) => !prev);
                                 }}
-                                className="px-3 py-1.5 bg-emerald-800 hover:bg-emerald-900 text-white rounded-lg font-bold text-xs cursor-pointer"
+                                className="px-3 py-1.5 bg-emerald-850 hover:bg-emerald-950 text-white rounded-lg font-bold text-xs cursor-pointer"
                               >
                                 {showTeacherEmailAuth ? 'Fechar E-mail' : 'Usar E-mail e Senha'}
                               </button>
@@ -1227,7 +1221,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                                     void validateToken(inviteTokenInput, resolved.email);
                                   }
                                 }}
-                                className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-bold text-xs cursor-pointer"
+                                className="px-3 py-1.5 border border-stone-300 bg-white hover:bg-stone-50 text-stone-900 rounded-lg font-bold text-xs cursor-pointer"
                               >
                                 {isLoggingIn ? 'A autenticar...' : 'Entrar com Google'}
                               </button>
@@ -1242,14 +1236,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                                   placeholder="E-mail convidado do docente"
                                   value={inviteLookupEmail}
                                   onChange={(e) => setInviteLookupEmail(e.target.value)}
-                                  className="w-full text-xs p-2.5 border border-stone-300 rounded-lg bg-white"
+                                  className="w-full text-xs p-2.5 border border-stone-300 rounded-lg bg-white text-stone-900"
                                 />
                                 <input
                                   type="password"
                                   placeholder="Senha (mín. 6 caracteres)"
                                   value={inviteLookupPassword}
                                   onChange={(e) => setInviteLookupPassword(e.target.value)}
-                                  className="w-full text-xs p-2.5 border border-stone-300 rounded-lg bg-white"
+                                  className="w-full text-xs p-2.5 border border-stone-300 rounded-lg bg-white text-stone-900"
                                 />
                               </div>
                               <p className="text-[11px] text-stone-500">
@@ -1289,7 +1283,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                                   }
                                   await validateToken(inviteTokenInput, cleanEmail);
                                 }}
-                                className="w-full py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white rounded-lg text-xs font-bold cursor-pointer"
+                                className="w-full py-2 bg-emerald-850 hover:bg-emerald-950 disabled:opacity-60 text-white rounded-lg text-xs font-bold cursor-pointer"
                               >
                                 {isLoggingIn ? 'A autenticar e-mail...' : 'Autenticar E-mail e Validar Convite'}
                               </button>
@@ -1297,7 +1291,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                           )}
 
                           {preVerifyAwaitingEmail && (
-                            <div className="pt-3 border-t border-amber-200 bg-amber-50/70 p-3 rounded-lg space-y-2 text-center">
+                            <div className="pt-3 border-t border-amber-200 bg-amber-50 p-3 rounded-lg space-y-2 text-center">
                               <p className="text-xs text-stone-800 font-medium">
                                 Confirme o link enviado para <strong className="font-mono">{inviteLookupEmail.trim().toLowerCase()}</strong>.
                               </p>
@@ -1313,7 +1307,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                                       setErrorMsg(check.error || 'O e-mail ainda não foi confirmado.');
                                     }
                                   }}
-                                  className="px-3.5 py-1.5 bg-emerald-800 hover:bg-emerald-900 text-white rounded-lg text-xs font-bold cursor-pointer"
+                                  className="px-3.5 py-1.5 bg-emerald-850 hover:bg-emerald-950 text-white rounded-lg text-xs font-bold cursor-pointer"
                                 >
                                   Já confirmei — Validar Convite
                                 </button>
@@ -1336,13 +1330,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     </div>
                   ) : teacherAwaitingVerification ? (
                     <div className="bg-amber-50 border border-amber-200 rounded-xl p-5 space-y-4 text-center">
-                      <Mail className="w-8 h-8 text-amber-700 mx-auto" />
+                      <Mail className="w-7 h-7 text-amber-700 mx-auto" />
                       <div className="space-y-1">
                         <h3 className="font-serif font-bold text-base text-stone-900">
                           Confirme o e-mail do docente
                         </h3>
                         <p className="text-xs text-stone-700">
-                          Clique no link enviado para <strong className="font-mono">{validatedInvite.email}</strong> e depois conclua a activação.
+                          Clique no link enviado para <strong className="font-mono">{validatedInvite.email}</strong> e conclua a activação.
                         </p>
                       </div>
                       <div className="flex flex-col sm:flex-row gap-2 justify-center">
@@ -1357,9 +1351,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                               setErrorMsg(check.error || 'O e-mail ainda não foi confirmado.');
                             }
                           }}
-                          className="px-5 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold cursor-pointer"
+                          className="px-5 py-2 bg-emerald-850 hover:bg-emerald-950 text-white rounded-xl text-xs font-bold cursor-pointer"
                         >
-                          Já confirmei o e-mail — Concluir Ativação
+                          Já confirmei — Concluir Ativação
                         </button>
                         <button
                           type="button"
@@ -1368,7 +1362,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                             if (res.ok) setInfoMsg(res.message);
                             else setErrorMsg(res.message);
                           }}
-                          className="px-4 py-2.5 border border-stone-300 bg-white rounded-xl text-xs font-semibold text-stone-700 cursor-pointer"
+                          className="px-4 py-2 border border-stone-300 bg-white rounded-xl text-xs font-semibold text-stone-700 cursor-pointer"
                         >
                           Reenviar link
                         </button>
@@ -1376,12 +1370,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     </div>
                   ) : (
                     <form id="teacher-activation-form" onSubmit={handleTeacherActivationSubmit} className="space-y-4">
-                      <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 flex items-center justify-between text-xs text-emerald-950">
-                        <div className="flex items-center space-x-2">
-                          <CheckCircle2 className="w-5 h-5 text-emerald-700" />
-                          <div>
+                      <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 flex items-center justify-between text-xs text-emerald-950 gap-2">
+                        <div className="flex items-center space-x-2 min-w-0">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+                          <div className="min-w-0">
                             <span className="font-bold block">Convite Válido</span>
-                            <span className="text-emerald-800">
+                            <span className="text-emerald-800 truncate block">
                               Autorizado por {validatedInvite.invitedByAdminEmail} · Expira em {validatedInvite.expiresAt}
                             </span>
                           </div>
@@ -1389,7 +1383,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         <button
                           type="button"
                           onClick={() => setValidatedInvite(null)}
-                          className="text-stone-600 hover:text-stone-900 text-xs underline cursor-pointer"
+                          className="text-stone-700 hover:text-stone-950 text-xs font-semibold underline cursor-pointer shrink-0"
                         >
                           Trocar Token
                         </button>
@@ -1404,24 +1398,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                           <span className="text-stone-500">Instituição: </span>
                           <strong className="text-stone-900">{validatedInvite.institution}</strong>
                         </div>
-                        <div className="flex flex-wrap gap-1 pt-1">
-                          {validatedInvite.specialties.map((s) => (
-                            <span key={s} className="bg-emerald-100 text-emerald-900 font-bold px-2 py-0.5 rounded-full text-[11px]">
-                              {s}
-                            </span>
-                          ))}
+                        <div className="text-stone-600">
+                          Disciplinas: <strong className="text-stone-900">{validatedInvite.specialties.join(' · ')}</strong>
                         </div>
                       </div>
 
                       <div className="space-y-1">
-                        <label className="text-xs font-bold text-stone-800">Nome Completo do Professor *</label>
+                        <label className="text-xs font-bold text-stone-800 block">Nome Completo do Professor *</label>
                         <input
                           type="text"
                           required
                           placeholder="Ex: Prof. Dr. Patrício Langa"
                           value={activeTeacherName}
                           onChange={(e) => setActiveTeacherName(e.target.value)}
-                          className="w-full text-xs p-2.5 border border-stone-300 rounded-lg"
+                          className="w-full text-xs p-2.5 border border-stone-300 rounded-xl text-stone-900"
                         />
                       </div>
 
@@ -1430,7 +1420,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                           validatedInvite.email.trim().toLowerCase()) && (
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <div className="space-y-1">
-                            <label className="text-xs font-bold text-stone-800">Definir Senha Docente *</label>
+                            <label className="text-xs font-bold text-stone-800 block">Definir Senha Docente *</label>
                             <input
                               type="password"
                               required
@@ -1438,11 +1428,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                               placeholder="••••••••"
                               value={activeTeacherPassword}
                               onChange={(e) => setActiveTeacherPassword(e.target.value)}
-                              className="w-full text-xs p-2.5 border border-stone-300 rounded-lg"
+                              className="w-full text-xs p-2.5 border border-stone-300 rounded-xl text-stone-900"
                             />
                           </div>
                           <div className="space-y-1">
-                            <label className="text-xs font-bold text-stone-800">Confirmar Senha *</label>
+                            <label className="text-xs font-bold text-stone-800 block">Confirmar Senha *</label>
                             <input
                               type="password"
                               required
@@ -1450,7 +1440,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                               placeholder="••••••••"
                               value={activeTeacherConfirmPassword}
                               onChange={(e) => setActiveTeacherConfirmPassword(e.target.value)}
-                              className="w-full text-xs p-2.5 border border-stone-300 rounded-lg"
+                              className="w-full text-xs p-2.5 border border-stone-300 rounded-xl text-stone-900"
                             />
                           </div>
                         </div>
@@ -1458,22 +1448,22 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div className="space-y-1">
-                          <label className="text-xs font-bold text-stone-800">Contacto (Opcional)</label>
+                          <label className="text-xs font-bold text-stone-800 block">Contacto (Opcional)</label>
                           <input
                             type="text"
                             value={activeTeacherPhone}
                             onChange={(e) => setActiveTeacherPhone(e.target.value)}
-                            className="w-full text-xs p-2.5 border border-stone-300 rounded-lg font-mono"
+                            className="w-full text-xs p-2.5 border border-stone-300 rounded-xl font-mono text-stone-900"
                           />
                         </div>
                         <div className="space-y-1">
-                          <label className="text-xs font-bold text-stone-800">Nº Mecanográfico / NUIT</label>
+                          <label className="text-xs font-bold text-stone-800 block">Nº Mecanográfico / NUIT</label>
                           <input
                             type="text"
                             placeholder="Opcional"
                             value={activeTeacherStaffId}
                             onChange={(e) => setActiveTeacherStaffId(e.target.value)}
-                            className="w-full text-xs p-2.5 border border-stone-300 rounded-lg font-mono"
+                            className="w-full text-xs p-2.5 border border-stone-300 rounded-xl font-mono text-stone-900"
                           />
                         </div>
                       </div>
@@ -1481,11 +1471,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   )}
                 </div>
 
-                <div className="shrink-0 bg-white border-t border-stone-200 px-5 sm:px-6 py-4 flex items-center justify-between gap-3">
+                <div className="shrink-0 bg-stone-50 border-t border-stone-200 px-5 sm:px-6 py-3.5 flex items-center justify-between gap-3">
                   <button
                     type="button"
                     onClick={onClose}
-                    className="px-4 py-2 border border-stone-300 text-stone-700 hover:bg-stone-50 rounded-xl text-xs font-semibold cursor-pointer"
+                    className="px-4 py-2 border border-stone-300 bg-white text-stone-700 hover:bg-stone-100 rounded-xl text-xs font-semibold cursor-pointer"
                   >
                     Cancelar
                   </button>
@@ -1495,30 +1485,28 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       type="submit"
                       form="teacher-activation-form"
                       disabled={isSubmittingCloud || isLoggingIn}
-                      className="px-6 py-2.5 bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white rounded-xl text-xs font-bold shadow-xs flex items-center space-x-2 cursor-pointer"
+                      className="px-5 py-2 bg-emerald-850 hover:bg-emerald-950 disabled:opacity-60 text-white rounded-xl text-xs font-bold flex items-center space-x-1.5 cursor-pointer"
                     >
                       <span>{isSubmittingCloud ? 'A activar...' : 'Ativar Conta Docente'}</span>
-                      <ArrowRight className="w-4 h-4" />
+                      <ArrowRight className="w-3.5 h-3.5 text-amber-300" />
                     </button>
                   )}
                 </div>
               </div>
             )}
 
-            {/* ======================================================== */}
             {/* VIEW 4: ACESSO EXCLUSIVO DO ADMINISTRADOR */}
-            {/* ======================================================== */}
             {mode === 'admin' && (
-              <form onSubmit={handleAdminLoginSubmit} className="p-6 space-y-4 overflow-y-auto flex-1">
-                <div className="bg-slate-900 text-slate-100 rounded-xl p-4 flex items-start space-x-3 text-xs border border-slate-800">
-                  <Lock className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+              <form onSubmit={handleAdminLoginSubmit} className="p-5 sm:p-6 space-y-4 overflow-y-auto flex-1">
+                <div className="bg-rose-950 text-rose-100 rounded-xl p-4 flex items-start space-x-3 text-xs border border-rose-800">
+                  <Lock className="w-5 h-5 text-amber-300 shrink-0 mt-0.5" />
                   <div className="space-y-1">
                     <span className="font-bold block text-white">
                       {needsBootstrap || adminConfigured === false
                         ? 'Configuração Inicial Única do Administrador'
-                        : 'Autenticação Exclusiva com Verificação no Servidor'}
+                        : 'Autenticação com Verificação no Servidor'}
                     </span>
-                    <span className="text-slate-300 leading-relaxed">
+                    <span className="text-rose-200 leading-relaxed">
                       {needsBootstrap || adminConfigured === false
                         ? `Defina a senha administrativa inicial para ${AUTHORIZED_ADMIN_EMAIL}. Esta senha será guardada com hash criptográfico no servidor.`
                         : 'Apenas o e-mail administrativo autorizado e a senha validada pelo servidor permitem aceder ao Painel Administrativo.'}
@@ -1546,8 +1534,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   </div>
                 )}
 
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-stone-800">E-mail Administrativo Autorizado *</label>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-stone-800 block">E-mail Administrativo Autorizado *</label>
                   <input
                     type="email"
                     required
@@ -1555,12 +1543,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     placeholder="juniormanhate2@gmail.com"
                     value={adminEmail}
                     onChange={(e) => setAdminEmail(e.target.value)}
-                    className="w-full text-xs p-3 border border-stone-300 rounded-xl font-mono focus:outline-hidden focus:border-slate-900"
+                    className="w-full text-xs p-2.5 border border-stone-300 rounded-xl font-mono text-stone-900 focus:outline-hidden focus:border-rose-700"
                   />
                 </div>
 
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-stone-800">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-stone-800 block">
                     {needsBootstrap || adminConfigured === false
                       ? 'Nova Senha Administrativa Inicial *'
                       : 'Senha Administrativa *'}
@@ -1572,13 +1560,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     placeholder="••••••"
                     value={adminPassword}
                     onChange={(e) => setAdminPassword(e.target.value)}
-                    className="w-full text-xs p-3 border border-stone-300 rounded-xl focus:outline-hidden focus:border-slate-900"
+                    className="w-full text-xs p-2.5 border border-stone-300 rounded-xl text-stone-900 focus:outline-hidden focus:border-rose-700"
                   />
                 </div>
 
                 {(needsBootstrap || adminConfigured === false) && (
-                  <div className="space-y-1">
-                    <label className="text-xs font-bold text-stone-800">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-stone-800 block">
                       Confirmar Senha Inicial *
                     </label>
                     <input
@@ -1587,12 +1575,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       placeholder="••••••"
                       value={adminBootstrapConfirm}
                       onChange={(e) => setAdminBootstrapConfirm(e.target.value)}
-                      className="w-full text-xs p-3 border border-stone-300 rounded-xl focus:outline-hidden focus:border-slate-900"
+                      className="w-full text-xs p-2.5 border border-stone-300 rounded-xl text-stone-900 focus:outline-hidden focus:border-rose-700"
                     />
                   </div>
                 )}
 
-                <div className="pt-2 flex items-center justify-between gap-3 border-t border-stone-200">
+                <div className="pt-3 flex items-center justify-between gap-3 border-t border-stone-100">
                   <button
                     type="button"
                     onClick={() => {
@@ -1602,14 +1590,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     }}
                     className="text-xs font-semibold text-stone-600 hover:text-stone-900 cursor-pointer"
                   >
-                    ← Voltar ao acesso normal
+                    Voltar ao acesso normal
                   </button>
 
                   <button
                     type="submit"
-                    className="px-6 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold shadow-xs flex items-center space-x-2 cursor-pointer"
+                    className="px-5 py-2.5 bg-rose-700 hover:bg-rose-800 text-white rounded-xl text-xs font-bold flex items-center space-x-2 shadow-sm cursor-pointer"
                   >
-                    <ShieldCheck className="w-4 h-4 text-rose-400" />
+                    <ShieldCheck className="w-4 h-4 text-amber-300" />
                     <span>
                       {needsBootstrap || adminConfigured === false
                         ? 'Configurar & Entrar'

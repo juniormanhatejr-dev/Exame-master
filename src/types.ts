@@ -275,20 +275,6 @@ export interface StudyPlan {
 }
 
 // -------------------------------------------------------------
-// TUTOR INTELIGENTE / PASTOR IA (MÓDULO 11)
-// -------------------------------------------------------------
-export interface TutorMessage {
-  id: string;
-  sender: 'user' | 'tutor';
-  text: string;
-  topic?: string;
-  stepByStep?: string[];
-  formula?: string;
-  exampleQuestion?: string;
-  timestamp: string;
-}
-
-// -------------------------------------------------------------
 // AUDITORIA E LOGS DO SISTEMA (MÓDULO 19 / 22)
 // -------------------------------------------------------------
 export interface AuditLogEntry {

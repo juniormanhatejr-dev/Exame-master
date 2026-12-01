@@ -23,7 +23,8 @@ import {
   KeyRound,
   LogOut,
   Lock,
-  Cloud
+  Cloud,
+  X
 } from 'lucide-react';
 import { 
   AdminProfile, 
@@ -723,179 +724,160 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   );
 
   return (
-    <div className="space-y-6 animate-fade-in text-black font-serif">
-      
+    <div className="space-y-6 text-stone-900 animate-fade-in">
       {/* Toast Alert */}
       {toastMessage && (
-        <div className="bg-emerald-950 text-white p-3.5 rounded-xl shadow-lg border border-emerald-700 flex items-center justify-between text-xs sm:text-sm animate-fade-in font-sans">
-          <div className="flex items-center space-x-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-300" />
+        <div className="bg-emerald-850 text-white px-4 py-3 rounded-xl border border-emerald-700 shadow-sm flex items-center justify-between gap-3 text-xs sm:text-sm">
+          <div className="flex items-center space-x-2.5">
+            <CheckCircle2 className="w-4 h-4 text-amber-300 shrink-0" />
             <span className="font-medium">{toastMessage}</span>
           </div>
-          <button onClick={() => setToastMessage(null)} className="text-emerald-300 hover:text-white">✕</button>
+          <button
+            type="button"
+            onClick={() => setToastMessage(null)}
+            className="text-emerald-200 hover:text-white p-1 cursor-pointer"
+            aria-label="Fechar aviso"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
       )}
 
-      {/* Admin Hero Header */}
-      <div className="bg-slate-900 text-white rounded-2xl p-6 sm:p-8 border border-slate-800 shadow-md relative overflow-hidden">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
-          <div className="space-y-3 max-w-2xl">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="bg-rose-600 text-white font-bold px-2.5 py-0.5 rounded-full text-[11px] uppercase tracking-wider flex items-center space-x-1 font-sans">
-                <ShieldCheck className="w-3.5 h-3.5" />
-                <span>Painel de Controlo Administrativo</span>
+      {/* Admin Executive Header */}
+      <div className="bg-rose-950 text-white rounded-2xl p-6 sm:p-8 shadow-lg border border-rose-900">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
+          <div className="space-y-2.5 max-w-2xl">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="inline-flex items-center space-x-1.5 bg-amber-400/20 text-amber-300 border border-amber-400/30 font-semibold px-3 py-1 rounded-full uppercase tracking-wider text-[11px]">
+                <ShieldCheck className="w-3.5 h-3.5 text-amber-300" />
+                <span>Administração Central</span>
               </span>
-              <span className="text-slate-400 text-xs font-mono">
-                Exame Master · Controlo Central de Autorizações
-              </span>
+              <span className="text-rose-200 font-mono text-[11px]">{admin.email}</span>
             </div>
 
-            <h1 className="text-2xl sm:text-3xl font-serif font-bold text-white tracking-tight">
+            <h1 className="font-serif text-2xl sm:text-3xl font-bold text-white tracking-tight">
               {admin.name}
             </h1>
 
-            <p className="text-slate-300 text-xs sm:text-sm leading-relaxed font-sans">
-              Sistema de gestão controlada de professores por convite administrativo. O registo público da aplicação destina-se exclusivamente a estudantes.
+            <p className="text-rose-100/90 text-xs sm:text-sm leading-relaxed">
+              Controlo de professores por convite administrativo, gestão de estudantes, catálogo oficial de exames e auditoria de segurança.
             </p>
           </div>
 
-          <div className="bg-slate-800/95 backdrop-blur-xs p-4 sm:p-5 rounded-xl border border-slate-700 shrink-0 space-y-3 min-w-[240px] font-sans">
-            <div className="text-xs font-semibold text-slate-300 uppercase tracking-wider">Acesso Master</div>
-            <div className="text-xs space-y-1 text-slate-300">
-              <div>Email: <span className="font-mono text-emerald-400">{admin.email}</span></div>
-              <div>Regra RBAC: <strong className="text-amber-400">Convite Exclusivo / Proibido Auto-Registo</strong></div>
-            </div>
-            <div className="pt-1 flex flex-col gap-2">
-              <button
-                onClick={() => setInviteModalOpen(true)}
-                className="w-full py-2 bg-emerald-700 hover:bg-emerald-600 text-white rounded-lg text-xs font-bold transition flex items-center justify-center space-x-1.5 cursor-pointer shadow-xs"
-              >
-                <PlusCircle className="w-3.5 h-3.5" />
-                <span>Convidar Novo Professor</span>
-              </button>
-              <button
-                onClick={onLogout || onOpenSwitchRole}
-                className="w-full py-2 bg-slate-700 hover:bg-rose-800 text-white rounded-lg text-xs font-medium transition flex items-center justify-center space-x-1.5 cursor-pointer"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span>Terminar Sessão Admin</span>
-              </button>
-            </div>
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setInviteModalOpen(true)}
+              className="px-4 py-2.5 bg-amber-400 hover:bg-amber-300 text-stone-900 rounded-xl text-xs font-bold transition shadow-sm flex items-center space-x-1.5 cursor-pointer"
+            >
+              <PlusCircle className="w-4 h-4" />
+              <span>Convidar Professor</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onLogout || onOpenSwitchRole}
+              className="px-3.5 py-2.5 bg-rose-900/70 hover:bg-rose-800 text-white border border-rose-700 rounded-xl text-xs font-semibold transition flex items-center space-x-1.5 cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Terminar Sessão</span>
+            </button>
           </div>
         </div>
       </div>
 
-      {/* Admin Navigation Tabs */}
-      <div className="flex items-center space-x-2 border-b border-stone-200 pb-2 overflow-x-auto text-xs font-semibold no-scrollbar font-sans">
-        {[
-          { id: 'teachers', label: `Gestão de Professores (${teachers.length})`, icon: Award },
-          { id: 'students', label: `Gestão de Alunos (${students.length})`, icon: Users },
-          { id: 'academic', label: `Gestão Académica (${examsList.length} Exames)`, icon: Building },
-          { id: 'overview', label: 'Visão Geral & Métricas', icon: TrendingUp },
-          { id: 'audit', label: `Auditoria (${auditLogs.length})`, icon: ShieldCheck },
-          { id: 'security', label: 'Segurança & Senha', icon: Lock },
-        ].map(tab => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id as any)}
-              className={`px-4 py-2.5 rounded-xl flex items-center space-x-2 transition whitespace-nowrap cursor-pointer ${
-                isActive
-                  ? 'bg-slate-900 text-white shadow-xs'
-                  : 'bg-white text-stone-700 hover:text-black hover:bg-stone-100 border border-stone-200'
-              }`}
-            >
-              <Icon className="w-4 h-4" />
-              <span>{tab.label}</span>
-            </button>
-          );
-        })}
+      {/* Navigation Pill Tabs */}
+      <div className="bg-white p-1.5 rounded-2xl border border-stone-200 shadow-2xs overflow-x-auto no-scrollbar">
+        <nav className="flex items-center space-x-1 text-xs font-semibold min-w-max">
+          {[
+            { id: 'teachers', label: `Professores (${teachers.length})`, icon: Award },
+            { id: 'students', label: `Alunos (${students.length})`, icon: Users },
+            { id: 'academic', label: `Catálogo Académico (${examsList.length})`, icon: Building },
+            { id: 'overview', label: 'Visão Geral', icon: TrendingUp },
+            { id: 'audit', label: `Auditoria (${auditLogs.length})`, icon: ShieldCheck },
+            { id: 'security', label: 'Segurança & Nuvem', icon: Lock },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id as any)}
+                className={`px-3.5 py-2.5 rounded-xl flex items-center space-x-2 transition whitespace-nowrap cursor-pointer ${
+                  isActive
+                    ? 'bg-emerald-850 text-white shadow-xs'
+                    : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100'
+                }`}
+              >
+                <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-amber-300' : ''}`} />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </nav>
       </div>
 
       {/* ======================================================== */}
-      {/* TAB 1: GESTÃO DE PROFESSORES (REQUISITO PRINCIPAL) */}
+      {/* TAB 1: GESTÃO DE PROFESSORES */}
       {/* ======================================================== */}
       {activeTab === 'teachers' && (
-        <div className="space-y-6">
-          
-          {/* Top KPI Cards for Teachers */}
-          <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 font-sans">
-            <div 
-              onClick={() => setTeacherSubFilter('ALL')}
-              className={`p-4 rounded-xl border cursor-pointer transition ${
-                teacherSubFilter === 'ALL' ? 'bg-slate-900 text-white border-slate-900 shadow-md' : 'bg-white text-black border-stone-200 hover:border-slate-400'
-              }`}
-            >
-              <div className="text-[11px] font-bold uppercase tracking-wider opacity-80">Total de Professores</div>
-              <div className="text-2xl font-bold font-serif mt-1">{teachers.length}</div>
-              <div className="text-[10px] opacity-70 mt-0.5">Cadastrados no sistema</div>
-            </div>
-
-            <div 
-              onClick={() => setTeacherSubFilter('ACTIVE')}
-              className={`p-4 rounded-xl border cursor-pointer transition ${
-                teacherSubFilter === 'ACTIVE' ? 'bg-emerald-900 text-white border-emerald-900 shadow-md' : 'bg-white text-black border-stone-200 hover:border-emerald-400'
-              }`}
-            >
-              <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Activos (ACTIVE)</div>
-              <div className="text-2xl font-bold font-serif mt-1 text-emerald-900">{activeTeachersCount}</div>
-              <div className="text-[10px] text-emerald-800 mt-0.5">Autorizados a lecionar</div>
-            </div>
-
-            <div 
-              onClick={() => setTeacherSubFilter('INVITED')}
-              className={`p-4 rounded-xl border cursor-pointer transition ${
-                teacherSubFilter === 'INVITED' ? 'bg-blue-900 text-white border-blue-900 shadow-md' : 'bg-white text-black border-stone-200 hover:border-blue-400'
-              }`}
-            >
-              <div className="text-[11px] font-bold uppercase tracking-wider text-blue-700">Convites Pendentes</div>
-              <div className="text-2xl font-bold font-serif mt-1 text-blue-900">{pendingInvitesCount}</div>
-              <div className="text-[10px] text-blue-800 mt-0.5">Aguardando ativação</div>
-            </div>
-
-            <div 
-              onClick={() => setTeacherSubFilter('SUSPENDED')}
-              className={`p-4 rounded-xl border cursor-pointer transition ${
-                teacherSubFilter === 'SUSPENDED' ? 'bg-amber-900 text-white border-amber-900 shadow-md' : 'bg-white text-black border-stone-200 hover:border-amber-400'
-              }`}
-            >
-              <div className="text-[11px] font-bold uppercase tracking-wider text-amber-700">Suspensos (SUSPENDED)</div>
-              <div className="text-2xl font-bold font-serif mt-1 text-amber-900">{suspendedTeachersCount}</div>
-              <div className="text-[10px] text-amber-800 mt-0.5">Acesso bloqueado</div>
-            </div>
-
-            <div 
-              onClick={() => setTeacherSubFilter('REVOKED')}
-              className={`p-4 rounded-xl border cursor-pointer transition ${
-                teacherSubFilter === 'REVOKED' ? 'bg-rose-900 text-white border-rose-900 shadow-md' : 'bg-white text-black border-stone-200 hover:border-rose-400'
-              }`}
-            >
-              <div className="text-[11px] font-bold uppercase tracking-wider text-rose-700">Revogados (REVOKED)</div>
-              <div className="text-2xl font-bold font-serif mt-1 text-rose-900">{revokedTeachersCount}</div>
-              <div className="text-[10px] text-rose-800 mt-0.5">Autorização cancelada</div>
-            </div>
+        <div className="space-y-5">
+          {/* Segmented KPI Filter Strip */}
+          <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+            {[
+              { id: 'ALL', label: 'Total Professores', count: teachers.length, sub: 'Registados' },
+              { id: 'ACTIVE', label: 'Activos', count: activeTeachersCount, sub: 'Autorizados' },
+              { id: 'INVITED', label: 'Convites', count: pendingInvitesCount, sub: 'Pendentes' },
+              { id: 'SUSPENDED', label: 'Suspensos', count: suspendedTeachersCount, sub: 'Bloqueados' },
+              { id: 'REVOKED', label: 'Revogados', count: revokedTeachersCount, sub: 'Cancelados' },
+            ].map((item) => {
+              const selected = teacherSubFilter === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setTeacherSubFilter(item.id as any)}
+                  className={`p-4 rounded-2xl border text-left transition cursor-pointer ${
+                    selected
+                      ? 'bg-emerald-850 text-white border-emerald-900 shadow-sm'
+                      : 'bg-white text-stone-900 border-stone-200 hover:border-emerald-700'
+                  }`}
+                >
+                  <div
+                    className={`text-[11px] font-bold uppercase tracking-wider ${
+                      selected ? 'text-amber-300' : 'text-stone-500'
+                    }`}
+                  >
+                    {item.label}
+                  </div>
+                  <div className="text-2xl font-bold font-mono tabular-nums mt-1">{item.count}</div>
+                  <div className={`text-[11px] mt-0.5 ${selected ? 'text-emerald-200' : 'text-stone-500'}`}>
+                    {item.sub}
+                  </div>
+                </button>
+              );
+            })}
           </div>
 
           {/* Action & Filter Toolbar */}
-          <div className="bg-white p-4 sm:p-5 rounded-2xl border border-stone-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4 font-sans">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-bold text-stone-700 mr-1">Filtrar:</span>
+          <div className="bg-white p-4 rounded-2xl border border-stone-200 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-1.5">
               {[
-                { id: 'ALL', label: 'Todos os Professores' },
+                { id: 'ALL', label: 'Todos' },
                 { id: 'ACTIVE', label: `Activos (${activeTeachersCount})` },
                 { id: 'INVITED', label: `Convites (${pendingInvitesCount})` },
                 { id: 'SUSPENDED', label: `Suspensos (${suspendedTeachersCount})` },
                 { id: 'REVOKED', label: `Revogados (${revokedTeachersCount})` },
-                { id: 'AUDIT', label: 'Histórico de Alterações' }
-              ].map(f => (
+                { id: 'AUDIT', label: 'Histórico' },
+              ].map((f) => (
                 <button
                   key={f.id}
+                  type="button"
                   onClick={() => setTeacherSubFilter(f.id as any)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
                     teacherSubFilter === f.id
-                      ? 'bg-slate-900 text-white'
+                      ? 'bg-emerald-850 text-white'
                       : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
                   }`}
                 >
@@ -904,84 +886,97 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               ))}
             </div>
 
-            <div className="flex items-center space-x-3">
-              <div className="relative">
-                <Search className="w-4 h-4 absolute left-3 top-2.5 text-stone-400" />
+            <div className="flex items-center space-x-2.5">
+              <div className="relative flex-1 sm:flex-none">
+                <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
                 <input
                   type="text"
-                  placeholder="Pesquisar por nome, email ou matéria..."
+                  placeholder="Pesquisar docente, e-mail..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  className="pl-9 pr-3 py-1.5 text-xs border border-stone-300 rounded-lg focus:outline-hidden focus:border-slate-800 w-48 sm:w-64"
+                  className="pl-9 pr-3 py-2 text-xs border border-stone-300 rounded-xl focus:outline-hidden focus:border-emerald-700 w-full sm:w-60 text-stone-900"
                 />
               </div>
 
               <button
+                type="button"
                 onClick={() => setInviteModalOpen(true)}
-                className="px-4 py-2 bg-emerald-800 hover:bg-emerald-900 text-white rounded-lg text-xs font-bold transition flex items-center space-x-1.5 shadow-xs cursor-pointer shrink-0"
+                className="px-4 py-2 bg-emerald-850 hover:bg-emerald-950 text-white rounded-xl text-xs font-semibold transition flex items-center space-x-1.5 cursor-pointer shrink-0"
               >
-                <PlusCircle className="w-4 h-4" />
-                <span>+ Convidar Professor</span>
+                <PlusCircle className="w-4 h-4 text-amber-300" />
+                <span>Convidar</span>
               </button>
             </div>
           </div>
 
-          {/* VIEW A: HISTÓRICO DE AUDITORIA DE PROFESSORES (SEÇÃO 6) */}
+          {/* VIEW A: HISTÓRICO DE AUDITORIA DE PROFESSORES */}
           {teacherSubFilter === 'AUDIT' ? (
-            <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm space-y-4">
-              <div className="flex items-center justify-between border-b border-stone-200 pb-3 font-sans">
+            <div className="bg-white p-5 sm:p-6 rounded-2xl border border-stone-200 shadow-2xs space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-stone-200 pb-3">
                 <div>
-                  <h3 className="font-serif font-bold text-lg text-black">Histórico de Alterações e Auditoria de Professores</h3>
-                  <p className="text-xs text-stone-500">Registo completo de convites, ativações, suspensões e revogações com administrador responsável.</p>
+                  <h3 className="font-serif font-bold text-lg text-stone-900">
+                    Histórico de Alterações de Professores
+                  </h3>
+                  <p className="text-xs text-stone-500">
+                    Registo de convites, ativações, suspensões e revogações.
+                  </p>
                 </div>
-                <span className="text-xs bg-slate-100 px-2.5 py-1 rounded-md font-mono text-slate-700">
-                  {teacherAuditLogs.length} operações registadas
+                <span className="text-xs bg-stone-100 border border-stone-200 px-3 py-1 rounded-full font-mono text-stone-700 self-start sm:self-auto">
+                  {teacherAuditLogs.length} registos
                 </span>
               </div>
 
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs font-sans">
-                  <thead className="bg-stone-100 text-stone-700 uppercase font-bold border-b border-stone-200">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-stone-50 text-stone-600 uppercase font-bold border-b border-stone-200">
                     <tr>
-                      <th className="px-4 py-3">Data e Hora</th>
-                      <th className="px-4 py-3">Administrador Responsável</th>
-                      <th className="px-4 py-3">Professor Afectado</th>
-                      <th className="px-4 py-3">Operação</th>
-                      <th className="px-4 py-3">Estado Anterior</th>
-                      <th className="px-4 py-3">Novo Estado</th>
-                      <th className="px-4 py-3">Detalhes</th>
+                      <th className="px-3.5 py-3">Data</th>
+                      <th className="px-3.5 py-3">Responsável</th>
+                      <th className="px-3.5 py-3">Docente</th>
+                      <th className="px-3.5 py-3">Operação</th>
+                      <th className="px-3.5 py-3">Anterior</th>
+                      <th className="px-3.5 py-3">Novo Estado</th>
+                      <th className="px-3.5 py-3">Detalhes</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-stone-200">
-                    {teacherAuditLogs.map(log => (
+                    {teacherAuditLogs.map((log) => (
                       <tr key={log.id} className="hover:bg-stone-50">
-                        <td className="px-4 py-3 font-mono text-[11px] whitespace-nowrap text-stone-600">{log.timestamp}</td>
-                        <td className="px-4 py-3 font-semibold text-slate-900">{log.adminResponsible || log.userEmail}</td>
-                        <td className="px-4 py-3 font-mono text-[11px] text-emerald-800">{log.affectedUserEmail || '-'}</td>
-                        <td className="px-4 py-3">
-                          <span className="font-bold bg-slate-100 text-slate-800 px-2 py-0.5 rounded text-[10px] uppercase">
+                        <td className="px-3.5 py-3 font-mono text-[11px] whitespace-nowrap text-stone-500 tabular-nums">
+                          {log.timestamp}
+                        </td>
+                        <td className="px-3.5 py-3 font-medium text-stone-900">
+                          {log.adminResponsible || log.userEmail}
+                        </td>
+                        <td className="px-3.5 py-3 font-mono text-[11px] text-stone-700">
+                          {log.affectedUserEmail || '-'}
+                        </td>
+                        <td className="px-3.5 py-3">
+                          <span className="font-semibold bg-stone-100 text-stone-800 px-2 py-0.5 rounded-full text-[10px] uppercase">
                             {log.operationType || log.action}
                           </span>
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-3.5 py-3">
                           <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-stone-100 text-stone-600">
                             {log.previousStatus || '-'}
                           </span>
                         </td>
-                        <td className="px-4 py-3">
-                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase ${
-                            log.newStatus === 'ACTIVE'
-                              ? 'bg-emerald-100 text-emerald-950'
-                              : log.newStatus === 'SUSPENDED'
-                              ? 'bg-amber-100 text-amber-950'
-                              : log.newStatus === 'REVOKED'
-                              ? 'bg-rose-100 text-rose-950'
-                              : 'bg-blue-100 text-blue-950'
-                          }`}>
+                        <td className="px-3.5 py-3">
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase border ${
+                              log.newStatus === 'ACTIVE'
+                                ? 'bg-emerald-50 text-emerald-900 border-emerald-200'
+                                : log.newStatus === 'SUSPENDED'
+                                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                : log.newStatus === 'REVOKED'
+                                ? 'bg-rose-50 text-rose-800 border-rose-200'
+                                : 'bg-stone-100 text-stone-700 border-stone-200'
+                            }`}
+                          >
                             {log.newStatus || log.status}
                           </span>
                         </td>
-                        <td className="px-4 py-3 text-stone-600 max-w-xs truncate" title={log.details}>
+                        <td className="px-3.5 py-3 text-stone-600 max-w-xs truncate" title={log.details}>
                           {log.details}
                         </td>
                       </tr>
@@ -991,91 +986,96 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               </div>
             </div>
           ) : teacherSubFilter === 'INVITED' ? (
-            /* VIEW B: CONVITES PENDENTES (SEÇÃO 1 E 2) */
-            <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm space-y-4 font-sans">
+            /* VIEW B: CONVITES PENDENTES */
+            <div className="bg-white p-5 sm:p-6 rounded-2xl border border-stone-200 shadow-2xs space-y-4">
               <div className="flex items-center justify-between border-b border-stone-200 pb-3">
                 <div>
-                  <h3 className="font-serif font-bold text-lg text-black">Convites Administrativos Emitidos</h3>
-                  <p className="text-xs text-stone-500">Tokens temporários de utilização única aguardando ativação pelo docente convidado.</p>
+                  <h3 className="font-serif font-bold text-lg text-stone-900">Convites Administrativos Emitidos</h3>
+                  <p className="text-xs text-stone-500">
+                    Tokens temporários de utilização única aguardando ativação pelo docente.
+                  </p>
                 </div>
                 <button
+                  type="button"
                   onClick={() => setInviteModalOpen(true)}
-                  className="px-3 py-1.5 bg-emerald-800 hover:bg-emerald-900 text-white rounded-lg text-xs font-bold transition flex items-center space-x-1"
+                  className="px-3.5 py-2 bg-emerald-850 hover:bg-emerald-950 text-white rounded-xl text-xs font-semibold transition flex items-center space-x-1 cursor-pointer"
                 >
-                  <PlusCircle className="w-3.5 h-3.5" />
+                  <PlusCircle className="w-3.5 h-3.5 text-amber-300" />
                   <span>Novo Convite</span>
                 </button>
               </div>
 
               {invitations.length === 0 ? (
-                <div className="text-center py-8 text-stone-400 text-xs">
-                  Nenhum convite pendente no momento. Clique em "Convidar Professor" para emitir um token seguro.
+                <div className="text-center py-8 text-stone-500 text-xs">
+                  Nenhum convite pendente no momento.
                 </div>
               ) : (
-                <div className="space-y-3">
-                  {invitations.map(inv => (
-                    <div 
+                <div className="divide-y divide-stone-200 border border-stone-200 rounded-xl overflow-hidden">
+                  {invitations.map((inv) => (
+                    <div
                       key={inv.id}
-                      className="p-4 rounded-xl border border-stone-200 bg-stone-50/60 flex flex-col md:flex-row md:items-center justify-between gap-4 transition hover:border-slate-300"
+                      className="p-4 bg-white flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-stone-50 transition"
                     >
                       <div className="space-y-1">
-                        <div className="flex items-center space-x-2">
-                          <span className="font-serif font-bold text-sm text-black">{inv.fullName || 'Docente Convidado'}</span>
-                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase ${
-                            inv.status === 'INVITED'
-                              ? 'bg-blue-100 text-blue-950'
-                              : inv.status === 'USED'
-                              ? 'bg-emerald-100 text-emerald-950'
-                              : inv.status === 'REVOKED'
-                              ? 'bg-rose-100 text-rose-950'
-                              : 'bg-stone-200 text-stone-700'
-                          }`}>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-serif font-bold text-base text-stone-900">
+                            {inv.fullName || 'Docente Convidado'}
+                          </span>
+                          <span
+                            className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase border ${
+                              inv.status === 'INVITED'
+                                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                : inv.status === 'USED'
+                                ? 'bg-emerald-50 text-emerald-900 border-emerald-200'
+                                : inv.status === 'REVOKED'
+                                ? 'bg-rose-50 text-rose-800 border-rose-200'
+                                : 'bg-stone-100 text-stone-700 border-stone-200'
+                            }`}
+                          >
                             {inv.status}
                           </span>
                         </div>
                         <div className="text-xs text-stone-600">
-                          E-mail: <span className="font-mono font-bold text-slate-800">{inv.email}</span> · Instituição: <strong>{inv.institution}</strong>
+                          <span className="font-mono font-semibold text-stone-800">{inv.email}</span> ·{' '}
+                          {inv.institution} · {inv.specialties.join(', ')}
                         </div>
-                        <div className="text-xs text-stone-500 flex flex-wrap items-center gap-1">
-                          <span>Disciplinas:</span>
-                          {inv.specialties.map(s => (
-                            <span key={s} className="bg-stone-200/80 text-stone-800 px-1.5 py-0.5 rounded text-[10px] font-medium">{s}</span>
-                          ))}
-                        </div>
-                        <div className="text-[11px] text-stone-500 font-mono pt-1">
-                          Token Único: <strong className="text-slate-900 bg-white px-2 py-0.5 rounded border border-stone-300 select-all">{inv.token}</strong>
-                          <span className="text-stone-400 ml-2">Expira em: {inv.expiresAt}</span>
+                        <div className="text-[11px] text-stone-500 font-mono pt-0.5">
+                          Token:{' '}
+                          <strong className="text-stone-900 bg-stone-100 px-2 py-0.5 rounded border border-stone-200 select-all">
+                            {inv.token}
+                          </strong>
+                          <span className="text-stone-400 ml-2">Expira: {inv.expiresAt}</span>
                         </div>
                       </div>
 
-                      <div className="flex items-center space-x-2 shrink-0">
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
                         {inv.status === 'INVITED' && (
                           <>
                             <button
+                              type="button"
                               onClick={() => {
                                 navigator.clipboard.writeText(inv.token);
-                                showToast(`Token ${inv.token} copiado para a área de transferência!`);
+                                showToast(`Token ${inv.token} copiado!`);
                               }}
-                              className="px-3 py-1.5 border border-stone-300 hover:bg-stone-100 rounded-lg text-xs font-bold text-stone-700 flex items-center space-x-1 cursor-pointer"
-                              title="Copiar token"
+                              className="px-3 py-1.5 border border-stone-300 hover:bg-stone-100 rounded-xl text-xs font-semibold text-stone-700 flex items-center space-x-1 cursor-pointer"
                             >
                               <Copy className="w-3.5 h-3.5" />
-                              <span>Copiar Token</span>
+                              <span>Copiar</span>
                             </button>
 
                             <button
+                              type="button"
                               onClick={() => handleResendInvitation(inv)}
-                              className="px-3 py-1.5 bg-blue-700 hover:bg-blue-800 text-white rounded-lg text-xs font-bold transition flex items-center space-x-1 cursor-pointer"
-                              title="Renovar prazo de validade"
+                              className="px-3 py-1.5 bg-emerald-850 hover:bg-emerald-950 text-white rounded-xl text-xs font-semibold transition flex items-center space-x-1 cursor-pointer"
                             >
                               <RefreshCw className="w-3.5 h-3.5" />
-                              <span>Reenviar</span>
+                              <span>Renovar</span>
                             </button>
 
                             <button
+                              type="button"
                               onClick={() => handleRevokeInvitation(inv)}
-                              className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-bold transition cursor-pointer"
-                              title="Cancelar e revogar token"
+                              className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-semibold transition flex items-center space-x-1 cursor-pointer"
                             >
                               <Ban className="w-3.5 h-3.5" />
                               <span>Revogar</span>
@@ -1089,83 +1089,81 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               )}
             </div>
           ) : (
-            /* VIEW C: LISTA PRINCIPAL DE PROFESSORES (ACTIVE, SUSPENDED, REVOKED) */
-            <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm space-y-4 font-sans">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-stone-200 pb-3">
+            /* VIEW C: LISTA PRINCIPAL DE PROFESSORES */
+            <div className="bg-white p-5 sm:p-6 rounded-2xl border border-stone-200 shadow-2xs space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-stone-200 pb-3">
                 <div>
-                  <h3 className="font-serif font-bold text-lg text-black">Corpo Docente e Estados de Acesso</h3>
+                  <h3 className="font-serif font-bold text-lg text-stone-900">Corpo Docente e Permissões</h3>
                   <p className="text-xs text-stone-500">
-                    Apenas professores com perfil <strong>teacher</strong> e estado <strong>ACTIVE</strong> têm autorização de acesso ao painel docente.
+                    Apenas docentes com estado <strong>ACTIVE</strong> acedem ao painel de publicação.
                   </p>
                 </div>
-                <div className="text-xs text-stone-500">
-                  Total exibido: <strong>{filteredTeachers.length}</strong> docentes
+                <div className="text-xs text-stone-500 font-mono">
+                  {filteredTeachers.length} docentes
                 </div>
               </div>
 
               {filteredTeachers.length === 0 ? (
-                <div className="text-center py-8 text-stone-400 text-xs">
+                <div className="text-center py-8 text-stone-500 text-xs">
                   Nenhum docente encontrado para os critérios seleccionados.
                 </div>
               ) : (
-                <div className="space-y-3">
-                  {filteredTeachers.map(tch => {
+                <div className="divide-y divide-stone-200 border border-stone-200 rounded-xl overflow-hidden">
+                  {filteredTeachers.map((tch) => {
                     const status = getNormalizedStatus(tch);
                     return (
-                      <div 
-                        key={tch.id} 
-                        className={`p-4 rounded-xl border flex flex-col md:flex-row md:items-center justify-between gap-4 transition ${
-                          status === 'ACTIVE'
-                            ? 'border-emerald-200 bg-white hover:border-emerald-400'
-                            : status === 'SUSPENDED'
-                            ? 'border-amber-200 bg-amber-50/40'
-                            : 'border-rose-200 bg-rose-50/40'
-                        }`}
+                      <div
+                        key={tch.id}
+                        className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white hover:bg-stone-50 transition"
                       >
-                        <div className="space-y-1.5">
-                          <div className="flex items-center space-x-2">
-                            <span className="font-serif font-bold text-base text-black">{tch.name}</span>
-                            <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider ${
-                              status === 'ACTIVE'
-                                ? 'bg-emerald-100 text-emerald-950 border border-emerald-300'
-                                : status === 'SUSPENDED'
-                                ? 'bg-amber-100 text-amber-950 border border-amber-300'
-                                : status === 'REVOKED'
-                                ? 'bg-rose-100 text-rose-950 border border-rose-300'
-                                : 'bg-blue-100 text-blue-950'
-                            }`}>
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-serif font-bold text-base text-stone-900">{tch.name}</span>
+                            <span
+                              className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase border ${
+                                status === 'ACTIVE'
+                                  ? 'bg-emerald-50 text-emerald-900 border-emerald-200'
+                                  : status === 'SUSPENDED'
+                                  ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                  : status === 'REVOKED'
+                                  ? 'bg-rose-50 text-rose-800 border-rose-200'
+                                  : 'bg-stone-100 text-stone-700 border-stone-200'
+                              }`}
+                            >
                               {status}
                             </span>
                             {tch.invitedBy && (
-                              <span className="text-[10px] text-stone-500 bg-stone-100 px-1.5 py-0.5 rounded font-mono">
-                                Convidado por Admin
+                              <span className="text-[10px] text-stone-500 bg-stone-100 px-2 py-0.5 rounded-full font-mono">
+                                Por convite
                               </span>
                             )}
                           </div>
 
-                          <div className="text-xs text-stone-700">
-                            {tch.institution} · <span className="font-mono text-stone-600">{tch.email}</span>
+                          <div className="text-xs text-stone-600">
+                            {tch.institution} · <span className="font-mono text-stone-700">{tch.email}</span>
                             {tch.phone && <span className="text-stone-500 ml-2">· {tch.phone}</span>}
                           </div>
 
                           <div className="text-xs text-stone-600 flex flex-wrap items-center gap-1.5">
-                            <span className="font-semibold text-stone-800">Especialidades:</span>
-                            {tch.specialties.map(s => (
-                              <span key={s} className="bg-stone-100 text-stone-800 px-2 py-0.5 rounded text-[11px] font-medium border border-stone-200">
+                            <span className="font-semibold text-stone-700">Disciplinas:</span>
+                            {tch.specialties.map((s) => (
+                              <span
+                                key={s}
+                                className="bg-stone-100 text-stone-800 px-2.5 py-0.5 rounded-full text-[11px] font-medium border border-stone-200"
+                              >
                                 {s}
                               </span>
                             ))}
                             {tch.nuitOrStaffId && (
                               <span className="text-stone-500 font-mono text-[11px] ml-1">
-                                (NUIT/ID: {tch.nuitOrStaffId})
+                                (ID: {tch.nuitOrStaffId})
                               </span>
                             )}
                           </div>
 
-                          {/* Motivo de Suspensão se aplicável */}
                           {status === 'SUSPENDED' && tch.suspensionReason && (
-                            <div className="p-2 bg-amber-100/70 border border-amber-300 rounded-lg text-xs text-amber-950 mt-1">
-                              <strong>Motivo da Suspensão:</strong> {tch.suspensionReason}
+                            <div className="p-2 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900 mt-1">
+                              <strong>Motivo:</strong> {tch.suspensionReason}
                             </div>
                           )}
                         </div>
@@ -1173,9 +1171,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         {/* Administrative Action Buttons */}
                         <div className="flex flex-wrap items-center gap-2 shrink-0">
                           <button
+                            type="button"
                             onClick={() => handleOpenEditTeacher(tch)}
-                            className="px-3 py-1.5 border border-stone-300 hover:bg-stone-50 text-stone-800 rounded-lg text-xs font-bold transition flex items-center space-x-1 cursor-pointer"
-                            title="Editar informações do professor"
+                            className="px-3 py-1.5 border border-stone-300 hover:bg-stone-100 text-stone-700 rounded-xl text-xs font-semibold transition flex items-center space-x-1 cursor-pointer"
                           >
                             <Edit className="w-3.5 h-3.5" />
                             <span>Editar</span>
@@ -1183,29 +1181,29 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
                           {status === 'ACTIVE' ? (
                             <button
+                              type="button"
                               onClick={() => setSuspendingTeacher(tch)}
-                              className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold transition flex items-center space-x-1 cursor-pointer shadow-xs"
-                              title="Suspender temporariamente o acesso do professor"
+                              className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-semibold transition flex items-center space-x-1 cursor-pointer"
                             >
                               <Ban className="w-3.5 h-3.5" />
                               <span>Suspender</span>
                             </button>
                           ) : status === 'SUSPENDED' ? (
                             <button
+                              type="button"
                               onClick={() => handleReactivateTeacher(tch)}
-                              className="px-3 py-1.5 bg-emerald-800 hover:bg-emerald-900 text-white rounded-lg text-xs font-bold transition flex items-center space-x-1 cursor-pointer shadow-xs"
-                              title="Reativar acesso ao painel do professor"
+                              className="px-3 py-1.5 bg-emerald-850 hover:bg-emerald-950 text-white rounded-xl text-xs font-semibold transition flex items-center space-x-1 cursor-pointer"
                             >
                               <UserCheck className="w-3.5 h-3.5" />
-                              <span>Reativar Conta</span>
+                              <span>Reativar</span>
                             </button>
                           ) : null}
 
                           {status !== 'REVOKED' && (
                             <button
+                              type="button"
                               onClick={() => setRevokingTeacher(tch)}
-                              className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-bold transition flex items-center space-x-1 cursor-pointer"
-                              title="Revogar autorização docente definitivamente"
+                              className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-semibold transition flex items-center space-x-1 cursor-pointer"
                             >
                               <UserX className="w-3.5 h-3.5" />
                               <span>Revogar</span>
@@ -1219,64 +1217,86 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               )}
             </div>
           )}
-
         </div>
       )}
 
       {/* ======================================================== */}
-      {/* TAB 2: OVERVIEW METRICS */}
+      {/* TAB 2: OVERVIEW METRICS (REAL DATA ONLY) */}
       {/* ======================================================== */}
       {activeTab === 'overview' && (
-        <div className="space-y-6 font-sans">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm space-y-2">
-              <span className="text-xs text-stone-500 font-semibold uppercase tracking-wider block">Estudantes Registados</span>
-              <div className="text-3xl font-serif font-bold text-black">{students.length + 125}</div>
-              <span className="text-[11px] text-emerald-800 font-bold block">+18 novos esta semana</span>
+        <div className="space-y-5">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-2xs space-y-1">
+              <span className="text-[11px] text-stone-500 font-bold uppercase tracking-wider block">
+                Estudantes Registados
+              </span>
+              <div className="text-2xl font-mono font-bold text-emerald-950 tabular-nums">
+                {students.length}
+              </div>
+              <span className="text-[11px] text-stone-500 block">Contas activas na plataforma</span>
             </div>
 
-            <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm space-y-2">
-              <span className="text-xs text-stone-500 font-semibold uppercase tracking-wider block">Corpo Docente Autorizado</span>
-              <div className="text-3xl font-serif font-bold text-black">{activeTeachersCount}</div>
-              <span className="text-[11px] text-emerald-800 font-bold block">100% validados por convite</span>
+            <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-2xs space-y-1">
+              <span className="text-[11px] text-stone-500 font-bold uppercase tracking-wider block">
+                Corpo Docente Activo
+              </span>
+              <div className="text-2xl font-mono font-bold text-emerald-950 tabular-nums">
+                {activeTeachersCount}
+              </div>
+              <span className="text-[11px] text-emerald-800 font-semibold block">
+                Validados por convite
+              </span>
             </div>
 
-            <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm space-y-2">
-              <span className="text-xs text-stone-500 font-semibold uppercase tracking-wider block">Exames Oficiais Homologados</span>
-              <div className="text-3xl font-serif font-bold text-black">{examsList.length}</div>
-              <span className="text-[11px] text-stone-500 block">UEM · UP · UniZambeze · UJC</span>
+            <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-2xs space-y-1">
+              <span className="text-[11px] text-stone-500 font-bold uppercase tracking-wider block">
+                Exames Homologados
+              </span>
+              <div className="text-2xl font-mono font-bold text-emerald-950 tabular-nums">
+                {examsList.length}
+              </div>
+              <span className="text-[11px] text-stone-500 block">Catálogo disponível</span>
             </div>
 
-            <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm space-y-2">
-              <span className="text-xs text-stone-500 font-semibold uppercase tracking-wider block">Instituições Registradas</span>
-              <div className="text-3xl font-serif font-bold text-black">{universitiesList.length}</div>
-              <span className="text-[11px] text-stone-500 block">Ensino Superior em Moçambique</span>
+            <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-2xs space-y-1">
+              <span className="text-[11px] text-stone-500 font-bold uppercase tracking-wider block">
+                Instituições
+              </span>
+              <div className="text-2xl font-mono font-bold text-emerald-950 tabular-nums">
+                {universitiesList.length}
+              </div>
+              <span className="text-[11px] text-stone-500 block">Ensino Superior</span>
             </div>
           </div>
 
-          {/* System Health & Status Banner */}
-          <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm space-y-4">
+          <div className="bg-white p-5 sm:p-6 rounded-2xl border border-stone-200 shadow-2xs space-y-4">
             <div className="flex items-center justify-between border-b border-stone-200 pb-3">
-              <h3 className="font-serif font-bold text-base text-black">
-                Políticas de Segurança e Acesso RBAC
-              </h3>
-              <span className="bg-emerald-100 text-emerald-950 font-bold px-2.5 py-0.5 rounded-full text-xs">
-                Controlo Ativo
+              <h3 className="font-serif font-bold text-lg text-stone-900">Políticas de Segurança RBAC</h3>
+              <span className="bg-emerald-50 text-emerald-900 border border-emerald-200 font-bold px-3 py-1 rounded-full text-xs">
+                Controlo Activo
               </span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-              <div className="p-3 bg-stone-50 rounded-xl border border-stone-200 space-y-1">
-                <span className="font-bold text-black block">Registo Público Fechado a Professores</span>
-                <span className="text-stone-600">O registo público padrão atribui exclusivamente o perfil student. Professores necessitam de token.</span>
+              <div className="p-4 bg-stone-50 rounded-xl border border-stone-200 space-y-1">
+                <span className="font-bold text-stone-900 block">
+                  Registo Público Exclusivo para Estudantes
+                </span>
+                <span className="text-stone-600 leading-relaxed">
+                  O registo público atribui apenas o perfil student. Docentes requerem convite administrativo.
+                </span>
               </div>
-              <div className="p-3 bg-stone-50 rounded-xl border border-stone-200 space-y-1">
-                <span className="font-bold text-black block">Tokens Criptográficos de Utilização Única</span>
-                <span className="text-stone-600">Cada convite gera token aleatório, temporário e intransmissível com expiração automática.</span>
+              <div className="p-4 bg-stone-50 rounded-xl border border-stone-200 space-y-1">
+                <span className="font-bold text-stone-900 block">Tokens de Utilização Única</span>
+                <span className="text-stone-600 leading-relaxed">
+                  Cada convite gera um token temporário vinculado ao e-mail institucional do docente.
+                </span>
               </div>
-              <div className="p-3 bg-stone-50 rounded-xl border border-stone-200 space-y-1">
-                <span className="font-bold text-black block">Validação Rigorosa de Estado ACTIVE</span>
-                <span className="text-stone-600">Contas suspensas ou revogadas perdem imediatamente qualquer acesso ao painel docente e publicações.</span>
+              <div className="p-4 bg-stone-50 rounded-xl border border-stone-200 space-y-1">
+                <span className="font-bold text-stone-900 block">Suspensão e Revogação Imediata</span>
+                <span className="text-stone-600 leading-relaxed">
+                  Contas suspensas ou revogadas perdem de imediato acesso ao painel e às turmas.
+                </span>
               </div>
             </div>
           </div>
@@ -1287,64 +1307,73 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       {/* TAB 3: STUDENTS MANAGEMENT */}
       {/* ======================================================== */}
       {activeTab === 'students' && (
-        <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm space-y-4 font-sans">
+        <div className="bg-white p-5 sm:p-6 rounded-2xl border border-stone-200 shadow-2xs space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-stone-200 pb-3">
             <div>
-              <h3 className="font-serif font-bold text-lg text-black">Gestão de Alunos ({students.length})</h3>
-              <p className="text-xs text-stone-500">Contas criadas pelo cadastro público exclusivo para estudantes.</p>
+              <h3 className="font-serif font-bold text-lg text-stone-900">
+                Gestão de Alunos ({students.length})
+              </h3>
+              <p className="text-xs text-stone-500">
+                Estudantes registados através da inscrição pública.
+              </p>
             </div>
             <div className="relative">
-              <Search className="w-4 h-4 absolute left-3 top-2.5 text-stone-400" />
+              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
               <input
                 type="text"
-                placeholder="Pesquisar aluno por nome ou email..."
+                placeholder="Pesquisar aluno por nome ou e-mail..."
                 value={studentSearch}
                 onChange={(e) => setStudentSearch(e.target.value)}
-                className="pl-9 pr-3 py-1.5 text-xs border border-stone-300 rounded-lg w-64"
+                className="pl-9 pr-3 py-2 text-xs border border-stone-300 rounded-xl w-full sm:w-64 text-stone-900 focus:outline-hidden focus:border-emerald-700"
               />
             </div>
           </div>
 
-          <div className="space-y-3">
+          <div className="divide-y divide-stone-200 border border-stone-200 rounded-xl overflow-hidden">
             {students
-              .filter(std =>
-                studentSearch.trim() === '' ||
-                std.name.toLowerCase().includes(studentSearch.toLowerCase()) ||
-                std.email.toLowerCase().includes(studentSearch.toLowerCase())
+              .filter(
+                (std) =>
+                  studentSearch.trim() === '' ||
+                  std.name.toLowerCase().includes(studentSearch.toLowerCase()) ||
+                  std.email.toLowerCase().includes(studentSearch.toLowerCase())
               )
-              .map(std => {
+              .map((std) => {
                 const suspended = std.accountStatus === 'SUSPENDED';
                 return (
                   <div
                     key={std.id}
-                    className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                      suspended ? 'border-amber-300 bg-amber-50/40' : 'border-stone-200 bg-stone-50/50'
-                    }`}
+                    className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white hover:bg-stone-50"
                   >
                     <div className="space-y-1">
-                      <div className="flex items-center space-x-2">
-                        <span className="font-serif font-bold text-sm text-black">{std.name}</span>
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase ${
-                          suspended ? 'bg-amber-200 text-amber-950' : 'bg-emerald-100 text-emerald-950'
-                        }`}>
-                          {suspended ? 'SUSPENSO' : 'ALUNO ACTIVO'}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-serif font-bold text-base text-stone-900">{std.name}</span>
+                        <span
+                          className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase border ${
+                            suspended
+                              ? 'bg-amber-50 text-amber-800 border-amber-200'
+                              : 'bg-emerald-50 text-emerald-900 border-emerald-200'
+                          }`}
+                        >
+                          {suspended ? 'SUSPENSO' : 'ACTIVO'}
                         </span>
                       </div>
                       <div className="text-xs text-stone-600">
-                        Foco: <strong>{std.targetCourse}</strong> ({std.targetUniversity}) · Meta: <strong>{std.targetCutoffScore} valores</strong>
+                        Curso: <strong className="text-stone-800">{std.targetCourse}</strong> ({std.targetUniversity}) · Meta:{' '}
+                        <span className="font-mono font-semibold">{std.targetCutoffScore}</span> valores
                       </div>
                       <div className="text-[11px] text-stone-500 font-mono">
-                        {std.email} {std.phone ? `· ${std.phone}` : ''} · {(std.enrolledSubjects || ['Matemática']).join(', ')}
+                        {std.email} {std.phone ? `· ${std.phone}` : ''} ·{' '}
+                        {(std.enrolledSubjects || ['Matemática']).join(', ')}
                       </div>
                     </div>
 
-                    <div className="flex items-center space-x-2 shrink-0">
+                    <div className="flex items-center shrink-0">
                       <button
                         type="button"
                         onClick={() => handleToggleStudentStatus(std)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                        className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
                           suspended
-                            ? 'bg-emerald-800 hover:bg-emerald-900 text-white'
+                            ? 'bg-emerald-850 hover:bg-emerald-950 text-white'
                             : 'bg-amber-600 hover:bg-amber-700 text-white'
                         }`}
                       >
@@ -1362,19 +1391,24 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       {/* TAB 4: ACADEMIC INSTITUTIONS, EXAMS, QUESTIONS & SUBJECTS */}
       {/* ======================================================== */}
       {activeTab === 'academic' && (
-        <div className="space-y-6 font-sans">
+        <div className="space-y-6">
           {/* 4A. Create & Manage Exams */}
-          <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm space-y-4">
+          <div className="bg-white p-5 sm:p-6 rounded-2xl border border-stone-200 shadow-2xs space-y-4">
             <div className="border-b border-stone-200 pb-3">
-              <h3 className="font-serif font-bold text-lg text-black">Gestão de Exames ({examsList.length})</h3>
-              <p className="text-xs text-stone-500">Crie, publique, suspenda ou elimine exames oficiais no catálogo.</p>
+              <h3 className="font-serif font-bold text-lg text-stone-900">
+                Gestão de Exames ({examsList.length})
+              </h3>
+              <p className="text-xs text-stone-500">
+                Crie, publique, mova para rascunho ou elimine exames no catálogo oficial.
+              </p>
             </div>
 
             <form
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!newExamTitle.trim()) return;
-                const uniObj = universitiesList.find(u => u.code === newExamUniCode) || universitiesList[0];
+                const uniObj =
+                  universitiesList.find((u) => u.code === newExamUniCode) || universitiesList[0];
                 const created: Exam = {
                   id: `exam-adm-${Date.now()}`,
                   title: newExamTitle.trim(),
@@ -1406,69 +1440,88 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 placeholder="Título do Exame *"
                 value={newExamTitle}
                 onChange={(e) => setNewExamTitle(e.target.value)}
-                className="sm:col-span-2 text-xs p-2.5 border border-stone-300 rounded-lg bg-white"
+                className="sm:col-span-2 text-xs px-3 py-2 border border-stone-300 rounded-xl bg-white text-stone-900"
               />
               <select
                 value={newExamUniCode}
                 onChange={(e) => setNewExamUniCode(e.target.value as any)}
-                className="text-xs p-2.5 border border-stone-300 rounded-lg bg-white"
+                className="text-xs px-3 py-2 border border-stone-300 rounded-xl bg-white text-stone-900"
               >
-                {universitiesList.map(u => (
-                  <option key={u.code} value={u.code}>{u.code}</option>
+                {universitiesList.map((u) => (
+                  <option key={u.code} value={u.code}>
+                    {u.code}
+                  </option>
                 ))}
               </select>
               <select
                 value={newExamSubject}
                 onChange={(e) => setNewExamSubject(e.target.value)}
-                className="text-xs p-2.5 border border-stone-300 rounded-lg bg-white"
+                className="text-xs px-3 py-2 border border-stone-300 rounded-xl bg-white text-stone-900"
               >
-                {subjectsState.filter(s => s.active).map(s => (
-                  <option key={s.id} value={s.name}>{s.name}</option>
-                ))}
+                {subjectsState
+                  .filter((s) => s.active)
+                  .map((s) => (
+                    <option key={s.id} value={s.name}>
+                      {s.name}
+                    </option>
+                  ))}
               </select>
               <div className="flex space-x-1.5">
                 <input
                   type="number"
                   value={newExamYear}
                   onChange={(e) => setNewExamYear(Number(e.target.value))}
-                  className="w-20 text-xs p-2 border border-stone-300 rounded-lg bg-white font-mono"
+                  className="w-20 text-xs px-2.5 py-2 border border-stone-300 rounded-xl bg-white font-mono text-stone-900"
                 />
                 <button
                   type="submit"
-                  className="flex-1 px-3 py-2 bg-emerald-800 hover:bg-emerald-900 text-white rounded-lg text-xs font-bold cursor-pointer"
+                  className="flex-1 px-3 py-2 bg-emerald-850 hover:bg-emerald-950 text-white rounded-xl text-xs font-semibold cursor-pointer"
                 >
-                  + Criar Exame
+                  Criar
                 </button>
               </div>
             </form>
 
             <div className="divide-y divide-stone-200 border border-stone-200 rounded-xl overflow-hidden">
-              {examsList.map(ex => {
+              {examsList.map((ex) => {
                 const published = ex.isPublished !== false;
                 return (
-                  <div key={ex.id} className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white hover:bg-stone-50 text-xs">
+                  <div
+                    key={ex.id}
+                    className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white hover:bg-stone-50 text-xs"
+                  >
                     <div>
-                      <div className="flex items-center space-x-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className="font-bold text-stone-900">{ex.title}</span>
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                          published ? 'bg-emerald-100 text-emerald-900' : 'bg-stone-200 text-stone-700'
-                        }`}>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                            published
+                              ? 'bg-emerald-50 text-emerald-900 border-emerald-200'
+                              : 'bg-stone-100 text-stone-700 border-stone-200'
+                          }`}
+                        >
                           {published ? 'Publicado' : 'Rascunho'}
                         </span>
                       </div>
-                      <div className="text-stone-500">
-                        {ex.universityCode} · {ex.subject} · {ex.year} · {ex.questions.length} questões
+                      <div className="text-stone-500 mt-0.5">
+                        {ex.universityCode} · {ex.subject} ·{' '}
+                        <span className="font-mono tabular-nums">{ex.year}</span> ·{' '}
+                        <span className="font-mono tabular-nums">{ex.questions.length}</span> questões
                       </div>
                     </div>
-                    <div className="flex items-center space-x-2">
+                    <div className="flex items-center space-x-2 shrink-0">
                       {onUpdateExam && (
                         <button
                           type="button"
                           onClick={() => {
                             onUpdateExam({ ...ex, isPublished: !published });
-                            showToast(published ? 'Exame movido para rascunho.' : 'Exame publicado para os alunos.');
+                            showToast(
+                              published
+                                ? 'Exame movido para rascunho.'
+                                : 'Exame publicado para os alunos.'
+                            );
                           }}
-                          className="px-3 py-1.5 border border-stone-300 hover:bg-stone-100 rounded-lg font-semibold cursor-pointer"
+                          className="px-3 py-1.5 border border-stone-300 hover:bg-stone-100 rounded-xl font-semibold text-stone-700 cursor-pointer"
                         >
                           {published ? 'Despublicar' : 'Publicar'}
                         </button>
@@ -1479,7 +1532,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           onDeleteExam(ex.id);
                           showToast(`Exame "${ex.title}" eliminado.`);
                         }}
-                        className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg font-semibold cursor-pointer"
+                        className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl font-semibold cursor-pointer"
                       >
                         Eliminar
                       </button>
@@ -1492,16 +1545,20 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
           {/* 4B. Admin Question Management */}
           {onAddQuestionToExam && examsList.length > 0 && (
-            <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm space-y-4">
+            <div className="bg-white p-5 sm:p-6 rounded-2xl border border-stone-200 shadow-2xs space-y-4">
               <div className="border-b border-stone-200 pb-3">
-                <h3 className="font-serif font-bold text-lg text-black">Gestão de Perguntas de Exames</h3>
-                <p className="text-xs text-stone-500">Adicione ou remova questões interactivas de qualquer exame cadastrado.</p>
+                <h3 className="font-serif font-bold text-lg text-stone-900">
+                  Gestão de Perguntas de Exames
+                </h3>
+                <p className="text-xs text-stone-500">
+                  Adicione questões interactivas a qualquer exame do catálogo.
+                </p>
               </div>
 
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  const targetExam = examsList.find(ex => ex.id === adminQExamId) || examsList[0];
+                  const targetExam = examsList.find((ex) => ex.id === adminQExamId) || examsList[0];
                   if (!targetExam || !adminQStatement.trim()) return;
                   const newQ: Question = {
                     id: `q-adm-${Date.now()}`,
@@ -1521,7 +1578,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     correctOption: adminQCorrect,
                     explanation: {
                       summary: adminQExplanation.trim() || 'Resolução oficial Exame Master.',
-                      steps: adminQExplanation.trim() ? [adminQExplanation.trim()] : ['Resolução oficial Exame Master.'],
+                      steps: adminQExplanation.trim()
+                        ? [adminQExplanation.trim()]
+                        : ['Resolução oficial Exame Master.'],
                     },
                   };
                   onAddQuestionToExam(targetExam.id, newQ);
@@ -1539,10 +1598,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   <select
                     value={adminQExamId || examsList[0]?.id}
                     onChange={(e) => setAdminQExamId(e.target.value)}
-                    className="text-xs p-2.5 border border-stone-300 rounded-lg bg-white"
+                    className="text-xs px-3 py-2 border border-stone-300 rounded-xl bg-white text-stone-900"
                   >
-                    {examsList.map(ex => (
-                      <option key={ex.id} value={ex.id}>{ex.title} ({ex.subject})</option>
+                    {examsList.map((ex) => (
+                      <option key={ex.id} value={ex.id}>
+                        {ex.title} ({ex.subject})
+                      </option>
                     ))}
                   </select>
                   <input
@@ -1551,12 +1612,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     placeholder="Tópico *"
                     value={adminQTopic}
                     onChange={(e) => setAdminQTopic(e.target.value)}
-                    className="text-xs p-2.5 border border-stone-300 rounded-lg bg-white"
+                    className="text-xs px-3 py-2 border border-stone-300 rounded-xl bg-white text-stone-900"
                   />
                   <select
                     value={adminQDifficulty}
                     onChange={(e) => setAdminQDifficulty(e.target.value as any)}
-                    className="text-xs p-2.5 border border-stone-300 rounded-lg bg-white"
+                    className="text-xs px-3 py-2 border border-stone-300 rounded-xl bg-white text-stone-900"
                   >
                     <option value="Fácil">Fácil</option>
                     <option value="Médio">Médio</option>
@@ -1569,19 +1630,47 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   placeholder="Enunciado da questão *"
                   value={adminQStatement}
                   onChange={(e) => setAdminQStatement(e.target.value)}
-                  className="w-full text-xs p-2.5 border border-stone-300 rounded-lg bg-white resize-none"
+                  className="w-full text-xs p-3 border border-stone-300 rounded-xl bg-white resize-none text-stone-900 font-serif"
                 />
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  <input type="text" required placeholder="Opção A" value={adminQOptA} onChange={(e) => setAdminQOptA(e.target.value)} className="text-xs p-2 border border-stone-300 rounded-lg bg-white" />
-                  <input type="text" required placeholder="Opção B" value={adminQOptB} onChange={(e) => setAdminQOptB(e.target.value)} className="text-xs p-2 border border-stone-300 rounded-lg bg-white" />
-                  <input type="text" required placeholder="Opção C" value={adminQOptC} onChange={(e) => setAdminQOptC(e.target.value)} className="text-xs p-2 border border-stone-300 rounded-lg bg-white" />
-                  <input type="text" required placeholder="Opção D" value={adminQOptD} onChange={(e) => setAdminQOptD(e.target.value)} className="text-xs p-2 border border-stone-300 rounded-lg bg-white" />
+                  <input
+                    type="text"
+                    required
+                    placeholder="Opção A"
+                    value={adminQOptA}
+                    onChange={(e) => setAdminQOptA(e.target.value)}
+                    className="text-xs px-3 py-2 border border-stone-300 rounded-xl bg-white text-stone-900"
+                  />
+                  <input
+                    type="text"
+                    required
+                    placeholder="Opção B"
+                    value={adminQOptB}
+                    onChange={(e) => setAdminQOptB(e.target.value)}
+                    className="text-xs px-3 py-2 border border-stone-300 rounded-xl bg-white text-stone-900"
+                  />
+                  <input
+                    type="text"
+                    required
+                    placeholder="Opção C"
+                    value={adminQOptC}
+                    onChange={(e) => setAdminQOptC(e.target.value)}
+                    className="text-xs px-3 py-2 border border-stone-300 rounded-xl bg-white text-stone-900"
+                  />
+                  <input
+                    type="text"
+                    required
+                    placeholder="Opção D"
+                    value={adminQOptD}
+                    onChange={(e) => setAdminQOptD(e.target.value)}
+                    className="text-xs px-3 py-2 border border-stone-300 rounded-xl bg-white text-stone-900"
+                  />
                 </div>
                 <div className="flex flex-col sm:flex-row gap-2">
                   <select
                     value={adminQCorrect}
                     onChange={(e) => setAdminQCorrect(e.target.value as any)}
-                    className="text-xs p-2 border border-stone-300 rounded-lg bg-white font-bold"
+                    className="text-xs px-3 py-2 border border-stone-300 rounded-xl bg-white font-semibold text-stone-900"
                   >
                     <option value="A">Correcta: A</option>
                     <option value="B">Correcta: B</option>
@@ -1593,11 +1682,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     placeholder="Explicação / Resolução"
                     value={adminQExplanation}
                     onChange={(e) => setAdminQExplanation(e.target.value)}
-                    className="flex-1 text-xs p-2 border border-stone-300 rounded-lg bg-white"
+                    className="flex-1 text-xs px-3 py-2 border border-stone-300 rounded-xl bg-white text-stone-900"
                   />
                   <button
                     type="submit"
-                    className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-bold cursor-pointer"
+                    className="px-4 py-2 bg-emerald-850 hover:bg-emerald-950 text-white rounded-xl text-xs font-semibold cursor-pointer"
                   >
                     Adicionar Questão
                   </button>
@@ -1607,11 +1696,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           )}
 
           {/* 4C. Subjects & Universities */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div className="bg-white p-5 sm:p-6 rounded-2xl border border-stone-200 shadow-2xs space-y-4">
               <div className="border-b border-stone-200 pb-3">
-                <h3 className="font-serif font-bold text-lg text-black">Gestão de Disciplinas ({subjectsState.length})</h3>
-                <p className="text-xs text-stone-500">Disciplinas disponíveis para exames e inscrição dos alunos.</p>
+                <h3 className="font-serif font-bold text-lg text-stone-900">
+                  Disciplinas ({subjectsState.length})
+                </h3>
+                <p className="text-xs text-stone-500">
+                  Disciplinas disponíveis para exames e inscrição dos alunos.
+                </p>
               </div>
               <form
                 onSubmit={(e) => {
@@ -1633,29 +1726,36 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   placeholder="Nova disciplina (ex: Filosofia)"
                   value={newSubjectName}
                   onChange={(e) => setNewSubjectName(e.target.value)}
-                  className="flex-1 text-xs p-2.5 border border-stone-300 rounded-lg"
+                  className="flex-1 text-xs px-3 py-2 border border-stone-300 rounded-xl text-stone-900"
                 />
-                <button type="submit" className="px-4 py-2 bg-emerald-800 text-white rounded-lg text-xs font-bold cursor-pointer">
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-emerald-850 hover:bg-emerald-950 text-white rounded-xl text-xs font-semibold cursor-pointer"
+                >
                   Adicionar
                 </button>
               </form>
               <div className="flex flex-wrap gap-2">
-                {subjectsState.map(sub => (
+                {subjectsState.map((sub) => (
                   <div
                     key={sub.id}
-                    className={`px-3 py-1.5 rounded-lg border text-xs flex items-center space-x-2 ${
-                      sub.active ? 'bg-emerald-50 border-emerald-200 text-emerald-950' : 'bg-stone-100 border-stone-200 text-stone-500'
+                    className={`px-3 py-1.5 rounded-xl border text-xs flex items-center space-x-2 ${
+                      sub.active
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                        : 'bg-stone-100 border-stone-200 text-stone-500'
                     }`}
                   >
                     <span className="font-semibold">{sub.name}</span>
                     <button
                       type="button"
                       onClick={() => {
-                        const next = subjectsState.map(s => s.id === sub.id ? { ...s, active: !s.active } : s);
+                        const next = subjectsState.map((s) =>
+                          s.id === sub.id ? { ...s, active: !s.active } : s
+                        );
                         setSubjectsState(next);
                         onUpdateSubjects?.(next);
                       }}
-                      className="text-[10px] underline cursor-pointer"
+                      className="text-[11px] underline cursor-pointer"
                     >
                       {sub.active ? 'Desactivar' : 'Activar'}
                     </button>
@@ -1664,16 +1764,18 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               </div>
             </div>
 
-            <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm space-y-4">
+            <div className="bg-white p-5 sm:p-6 rounded-2xl border border-stone-200 shadow-2xs space-y-4">
               <div className="border-b border-stone-200 pb-3">
-                <h3 className="font-serif font-bold text-lg text-black">Universidades de Moçambique ({universitiesList.length})</h3>
-                <p className="text-xs text-stone-500">Instituições contempladas na matriz oficial.</p>
+                <h3 className="font-serif font-bold text-lg text-stone-900">
+                  Universidades ({universitiesList.length})
+                </h3>
+                <p className="text-xs text-stone-500">Instituições contempladas no catálogo oficial.</p>
               </div>
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
                   if (!newUniName.trim() || !newUniCode.trim()) return;
-                  setUniversitiesList(prev => [
+                  setUniversitiesList((prev) => [
                     ...prev,
                     {
                       code: newUniCode.trim().toUpperCase(),
@@ -1688,21 +1790,49 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 }}
                 className="grid grid-cols-3 gap-2"
               >
-                <input type="text" placeholder="Sigla (ex: USTM)" value={newUniCode} onChange={(e) => setNewUniCode(e.target.value)} className="text-xs p-2 border border-stone-300 rounded-lg" />
-                <input type="text" placeholder="Nome da Instituição" value={newUniName} onChange={(e) => setNewUniName(e.target.value)} className="text-xs p-2 border border-stone-300 rounded-lg" />
+                <input
+                  type="text"
+                  placeholder="Sigla (ex: USTM)"
+                  value={newUniCode}
+                  onChange={(e) => setNewUniCode(e.target.value)}
+                  className="text-xs px-2.5 py-2 border border-stone-300 rounded-xl text-stone-900"
+                />
+                <input
+                  type="text"
+                  placeholder="Nome da Instituição"
+                  value={newUniName}
+                  onChange={(e) => setNewUniName(e.target.value)}
+                  className="text-xs px-2.5 py-2 border border-stone-300 rounded-xl text-stone-900"
+                />
                 <div className="flex space-x-1">
-                  <input type="text" placeholder="Cidade" value={newUniLocation} onChange={(e) => setNewUniLocation(e.target.value)} className="w-full text-xs p-2 border border-stone-300 rounded-lg" />
-                  <button type="submit" className="px-3 py-2 bg-slate-900 text-white rounded-lg text-xs font-bold cursor-pointer">+</button>
+                  <input
+                    type="text"
+                    placeholder="Cidade"
+                    value={newUniLocation}
+                    onChange={(e) => setNewUniLocation(e.target.value)}
+                    className="w-full text-xs px-2.5 py-2 border border-stone-300 rounded-xl text-stone-900"
+                  />
+                  <button
+                    type="submit"
+                    className="px-3 py-2 bg-emerald-850 text-white rounded-xl text-xs font-bold cursor-pointer"
+                  >
+                    +
+                  </button>
                 </div>
               </form>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-60 overflow-y-auto">
-                {universitiesList.map(uni => (
-                  <div key={uni.code} className="p-3 rounded-xl border border-stone-200 bg-stone-50/60 space-y-0.5">
-                    <div className="flex items-center justify-between">
-                      <span className="font-serif font-bold text-xs text-black">{uni.name}</span>
-                      <span className="font-mono text-[10px] font-bold text-emerald-800 bg-emerald-100 px-1.5 py-0.5 rounded">{uni.code}</span>
+                {universitiesList.map((uni) => (
+                  <div
+                    key={uni.code}
+                    className="p-3 rounded-xl border border-stone-200 bg-stone-50 space-y-0.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-xs text-stone-900">{uni.name}</span>
+                      <span className="font-mono text-[10px] font-bold text-emerald-900 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                        {uni.code}
+                      </span>
                     </div>
-                    <p className="text-[11px] text-stone-600">{uni.location}</p>
+                    <p className="text-[11px] text-stone-500">{uni.location}</p>
                   </div>
                 ))}
               </div>
@@ -1715,35 +1845,46 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       {/* TAB 5: AUDITORIA GLOBAL DO SISTEMA */}
       {/* ======================================================== */}
       {activeTab === 'audit' && (
-        <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm space-y-4 font-sans">
-          <div className="flex items-center justify-between border-b border-stone-200 pb-3">
-            <div>
-              <h3 className="font-serif font-bold text-lg text-black">Auditoria Completa de Segurança e Logs</h3>
-              <p className="text-xs text-stone-500">Registo cronológico e imutável de todas as ações de segurança e administrativas.</p>
-            </div>
+        <div className="bg-white p-5 sm:p-6 rounded-2xl border border-stone-200 shadow-2xs space-y-4">
+          <div className="border-b border-stone-200 pb-3">
+            <h3 className="font-serif font-bold text-lg text-stone-900">
+              Auditoria de Segurança e Logs
+            </h3>
+            <p className="text-xs text-stone-500">
+              Registo cronológico das operações administrativas na plataforma.
+            </p>
           </div>
 
-          <div className="space-y-2">
-            {auditLogs.map(log => (
-              <div key={log.id} className="p-3.5 rounded-xl border border-stone-200 bg-stone-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+          <div className="divide-y divide-stone-200 border border-stone-200 rounded-xl overflow-hidden">
+            {auditLogs.map((log) => (
+              <div
+                key={log.id}
+                className="p-3.5 bg-white hover:bg-stone-50 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+              >
                 <div className="space-y-0.5">
-                  <div className="flex items-center space-x-2">
-                    <span className="font-bold text-black font-mono">{log.action}</span>
-                    <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full uppercase ${
-                      log.status === 'SUCESSO'
-                        ? 'bg-emerald-100 text-emerald-950'
-                        : log.status === 'AVISO'
-                        ? 'bg-amber-100 text-amber-950'
-                        : 'bg-rose-100 text-rose-950'
-                    }`}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold text-stone-900 font-mono">{log.action}</span>
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase border ${
+                        log.status === 'SUCESSO'
+                          ? 'bg-emerald-50 text-emerald-900 border-emerald-200'
+                          : log.status === 'AVISO'
+                          ? 'bg-amber-50 text-amber-800 border-amber-200'
+                          : 'bg-rose-50 text-rose-800 border-rose-200'
+                      }`}
+                    >
                       {log.status}
                     </span>
                   </div>
                   <p className="text-stone-600">{log.details}</p>
                 </div>
-                <div className="text-right shrink-0">
-                  <span className="text-stone-400 font-mono text-[11px] block">{log.timestamp}</span>
-                  <span className="text-stone-500 font-mono text-[10px]">{log.adminResponsible || log.userEmail}</span>
+                <div className="sm:text-right shrink-0">
+                  <span className="text-stone-400 font-mono text-[11px] block tabular-nums">
+                    {log.timestamp}
+                  </span>
+                  <span className="text-stone-500 font-mono text-[10px]">
+                    {log.adminResponsible || log.userEmail}
+                  </span>
                 </div>
               </div>
             ))}
@@ -1755,17 +1896,23 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       {/* TAB 6: SEGURANÇA, ALTERAÇÃO DE SENHA ADMIN & CLOUD SYNC */}
       {/* ======================================================== */}
       {activeTab === 'security' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 font-sans">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <form
             onSubmit={async (e) => {
               e.preventDefault();
               setPwdFeedback(null);
               if (newAdminPwd.length < 6) {
-                setPwdFeedback({ ok: false, text: 'A nova senha deve ter pelo menos 6 caracteres.' });
+                setPwdFeedback({
+                  ok: false,
+                  text: 'A nova senha deve ter pelo menos 6 caracteres.',
+                });
                 return;
               }
               if (newAdminPwd !== confirmAdminPwd) {
-                setPwdFeedback({ ok: false, text: 'A confirmação da nova senha não coincide.' });
+                setPwdFeedback({
+                  ok: false,
+                  text: 'A confirmação da nova senha não coincide.',
+                });
                 return;
               }
               const res = await changeAdminPassword(currAdminPwd, newAdminPwd);
@@ -1776,7 +1923,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 setConfirmAdminPwd('');
                 saveAuditLog({
                   id: `log-${Date.now()}`,
-                  timestamp: 'Hoje às ' + new Date().toLocaleTimeString('pt-MZ', { hour: '2-digit', minute: '2-digit' }),
+                  timestamp:
+                    'Hoje às ' +
+                    new Date().toLocaleTimeString('pt-MZ', {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    }),
                   action: 'ALTERAÇÃO_SENHA_ADMINISTRADOR',
                   userEmail: admin.email,
                   adminResponsible: admin.email,
@@ -1785,19 +1937,25 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 });
               }
             }}
-            className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm space-y-4"
+            className="bg-white p-5 sm:p-6 rounded-2xl border border-stone-200 shadow-2xs space-y-4"
           >
             <div className="border-b border-stone-200 pb-3">
-              <h3 className="font-serif font-bold text-lg text-black">Alterar Senha do Administrador</h3>
+              <h3 className="font-serif font-bold text-lg text-stone-900">
+                Alterar Senha do Administrador
+              </h3>
               <p className="text-xs text-stone-500">
-                A nova senha é encriptada com scrypt no servidor e substitui a senha inicial imediatamente.
+                A nova senha é encriptada no servidor e substitui a senha actual imediatamente.
               </p>
             </div>
 
             {pwdFeedback && (
-              <div className={`p-3 rounded-xl text-xs border ${
-                pwdFeedback.ok ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-rose-50 border-rose-200 text-rose-800'
-              }`}>
+              <div
+                className={`p-3 rounded-xl text-xs border ${
+                  pwdFeedback.ok
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                    : 'bg-rose-50 border-rose-200 text-rose-800'
+                }`}
+              >
                 {pwdFeedback.text}
               </div>
             )}
@@ -1809,19 +1967,21 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 required
                 value={currAdminPwd}
                 onChange={(e) => setCurrAdminPwd(e.target.value)}
-                className="w-full text-xs p-2.5 border border-stone-300 rounded-xl"
+                className="w-full text-xs px-3.5 py-2.5 border border-stone-300 rounded-xl text-stone-900"
               />
             </div>
 
             <div className="space-y-1">
-              <label className="text-xs font-bold text-stone-800">Nova Senha * (mín. 6 caracteres)</label>
+              <label className="text-xs font-bold text-stone-800">
+                Nova Senha * (mín. 6 caracteres)
+              </label>
               <input
                 type="password"
                 required
                 minLength={6}
                 value={newAdminPwd}
                 onChange={(e) => setNewAdminPwd(e.target.value)}
-                className="w-full text-xs p-2.5 border border-stone-300 rounded-xl"
+                className="w-full text-xs px-3.5 py-2.5 border border-stone-300 rounded-xl text-stone-900"
               />
             </div>
 
@@ -1833,35 +1993,41 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 minLength={6}
                 value={confirmAdminPwd}
                 onChange={(e) => setConfirmAdminPwd(e.target.value)}
-                className="w-full text-xs p-2.5 border border-stone-300 rounded-xl"
+                className="w-full text-xs px-3.5 py-2.5 border border-stone-300 rounded-xl text-stone-900"
               />
             </div>
 
             <button
               type="submit"
-              className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold cursor-pointer"
+              className="w-full py-2.5 bg-emerald-850 hover:bg-emerald-950 text-white rounded-xl text-xs font-semibold cursor-pointer"
             >
               Guardar Nova Senha Administrativa
             </button>
           </form>
 
-          <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm space-y-4">
+          <div className="bg-white p-5 sm:p-6 rounded-2xl border border-stone-200 shadow-2xs space-y-4">
             <div className="border-b border-stone-200 pb-3">
-              <h3 className="font-serif font-bold text-lg text-black">Sincronização Firestore (Nuvem)</h3>
+              <h3 className="font-serif font-bold text-lg text-stone-900">
+                Sincronização Firestore (Nuvem)
+              </h3>
               <p className="text-xs text-stone-500">
-                Conecte a sessão Google de {admin.email} para sincronizar convites, docentes e auditoria directamente no Firestore.
+                Ligue a sessão Google de {admin.email} para sincronizar convites, docentes e auditoria no Firestore.
               </p>
             </div>
 
             <div className="p-4 rounded-xl bg-stone-50 border border-stone-200 text-xs space-y-2">
               <div>
                 <span className="text-stone-500">Sessão Servidor (Bearer): </span>
-                <strong className="text-emerald-800">{adminSession ? 'Activa em Memória' : 'Inactiva'}</strong>
+                <strong className="text-emerald-800">
+                  {adminSession ? 'Activa em Memória' : 'Inactiva'}
+                </strong>
               </div>
               <div>
                 <span className="text-stone-500">Sessão Firebase Firestore: </span>
                 <strong className={isCloudAdmin ? 'text-emerald-800' : 'text-amber-700'}>
-                  {isCloudAdmin ? `Sincronizado (${firebaseUser?.email})` : 'Apenas sessão local/servidor'}
+                  {isCloudAdmin
+                    ? `Sincronizado (${firebaseUser?.email})`
+                    : 'Apenas sessão local/servidor'}
                 </strong>
               </div>
             </div>
@@ -1880,10 +2046,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   clearAuthError();
                   void signInWithGoogle();
                 }}
-                className="w-full py-2.5 bg-emerald-800 hover:bg-emerald-900 text-white rounded-xl text-xs font-bold flex items-center justify-center space-x-2 cursor-pointer"
+                className="w-full py-2.5 bg-emerald-850 hover:bg-emerald-950 text-white rounded-xl text-xs font-semibold flex items-center justify-center space-x-2 cursor-pointer"
               >
-                <Cloud className="w-4 h-4" />
-                <span>{isLoggingIn ? 'A conectar...' : 'Ligar Conta Google Admin ao Firestore'}</span>
+                <Cloud className="w-4 h-4 text-amber-300" />
+                <span>
+                  {isLoggingIn ? 'A conectar...' : 'Ligar Conta Google Admin ao Firestore'}
+                </span>
               </button>
             )}
           </div>
@@ -1894,58 +2062,71 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       {/* MODAL 1: REGISTAR E ENVIAR CONVITE SEGURO AO PROFESSOR */}
       {/* ======================================================== */}
       {inviteModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/70 backdrop-blur-sm animate-fade-in font-sans">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-stone-200 space-y-4 max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/60 backdrop-blur-xs animate-fade-in">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border border-stone-200 space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-stone-200 pb-3">
-              <div className="flex items-center space-x-2">
-                <div className="w-8 h-8 rounded-lg bg-emerald-800 text-amber-300 flex items-center justify-center font-bold">
+              <div className="flex items-center space-x-2.5">
+                <div className="w-9 h-9 rounded-xl bg-emerald-850 text-amber-300 flex items-center justify-center">
                   <KeyRound className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="font-serif font-bold text-lg text-black">Convidar Professor Oficial</h3>
+                  <h3 className="font-serif font-bold text-lg text-stone-900">Convidar Professor Oficial</h3>
                   <span className="text-xs text-stone-500">Autorização Administrativa Controlada</span>
                 </div>
               </div>
-              <button onClick={() => setInviteModalOpen(false)} className="text-stone-400 hover:text-stone-700">✕</button>
+              <button
+                type="button"
+                onClick={() => setInviteModalOpen(false)}
+                className="text-stone-400 hover:text-stone-700 p-1.5 rounded-lg cursor-pointer"
+                aria-label="Fechar modal"
+              >
+                <X className="w-5 h-5" />
+              </button>
             </div>
 
-            <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-950 space-y-1">
+            <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 space-y-0.5">
               <strong className="block">Controlo Restrito de Acesso</strong>
               <span>
-                O professor receberá um token único e temporário vinculado ao e-mail institucional informado. Nenhum utilizador comum consegue criar o perfil docente sem este convite.
+                O docente receberá um token único e temporário vinculado ao e-mail informado.
               </span>
             </div>
 
             <form onSubmit={handleSendTeacherInvitation} className="space-y-3.5">
               <div className="space-y-1">
-                <label className="text-xs font-bold text-stone-800">E-mail Institucional do Professor *</label>
+                <label className="text-xs font-bold text-stone-800">
+                  E-mail Institucional do Professor *
+                </label>
                 <input
                   type="email"
                   required
                   placeholder="ex: professor.silva@uem.ac.mz"
                   value={newTeacherEmail}
                   onChange={(e) => setNewTeacherEmail(e.target.value)}
-                  className="w-full text-xs p-2.5 border border-stone-300 rounded-xl focus:outline-hidden focus:border-emerald-800 font-mono"
+                  className="w-full text-xs px-3.5 py-2.5 border border-stone-300 rounded-xl focus:outline-hidden focus:border-emerald-700 font-mono text-stone-900"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-bold text-stone-800">Nome Completo (Opcional no Convite)</label>
+                <label className="text-xs font-bold text-stone-800">
+                  Nome Completo (Opcional no Convite)
+                </label>
                 <input
                   type="text"
                   placeholder="ex: Prof. Dr. Armando Nhantumbo"
                   value={newTeacherName}
                   onChange={(e) => setNewTeacherName(e.target.value)}
-                  className="w-full text-xs p-2.5 border border-stone-300 rounded-xl focus:outline-hidden focus:border-emerald-800"
+                  className="w-full text-xs px-3.5 py-2.5 border border-stone-300 rounded-xl focus:outline-hidden focus:border-emerald-700 text-stone-900"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-bold text-stone-800">Instituição de Ensino Superior *</label>
+                <label className="text-xs font-bold text-stone-800">
+                  Instituição de Ensino Superior *
+                </label>
                 <select
                   value={newTeacherInstitution}
                   onChange={(e) => setNewTeacherInstitution(e.target.value)}
-                  className="w-full text-xs p-2.5 border border-stone-300 rounded-xl focus:outline-hidden focus:border-emerald-800 bg-white"
+                  className="w-full text-xs px-3.5 py-2.5 border border-stone-300 rounded-xl bg-white text-stone-900"
                 >
                   <option value="Universidade Eduardo Mondlane (UEM)">Universidade Eduardo Mondlane (UEM)</option>
                   <option value="Universidade Pedagógica (UP)">Universidade Pedagógica (UP)</option>
@@ -1959,25 +2140,32 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-bold text-stone-800">Disciplinas Autorizadas *</label>
+                <label className="text-xs font-bold text-stone-800">
+                  Disciplinas Autorizadas *
+                </label>
                 <div className="grid grid-cols-2 gap-2 text-xs">
-                  {SUBJECTS.map(sub => {
+                  {SUBJECTS.map((sub) => {
                     const checked = newTeacherSpecialties.includes(sub);
                     return (
-                      <label key={sub} className="flex items-center space-x-2 p-2 border rounded-lg cursor-pointer hover:bg-stone-50">
+                      <label
+                        key={sub}
+                        className="flex items-center space-x-2 p-2 border border-stone-200 rounded-xl cursor-pointer hover:bg-stone-50"
+                      >
                         <input
                           type="checkbox"
                           checked={checked}
                           onChange={() => {
                             if (checked) {
                               if (newTeacherSpecialties.length > 1) {
-                                setNewTeacherSpecialties(newTeacherSpecialties.filter(s => s !== sub));
+                                setNewTeacherSpecialties(
+                                  newTeacherSpecialties.filter((s) => s !== sub)
+                                );
                               }
                             } else {
                               setNewTeacherSpecialties([...newTeacherSpecialties, sub]);
                             }
                           }}
-                          className="rounded text-emerald-800"
+                          className="rounded text-emerald-700"
                         />
                         <span className="text-stone-800">{sub}</span>
                       </label>
@@ -1987,23 +2175,34 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-bold text-stone-800">Permissões Pedagógicas Autorizadas</label>
+                <label className="text-xs font-bold text-stone-800">
+                  Permissões Pedagógicas
+                </label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                  {(Object.keys(TEACHER_PERMISSION_LABELS) as Array<keyof typeof TEACHER_PERMISSION_LABELS>).map(permKey => {
+                  {(
+                    Object.keys(TEACHER_PERMISSION_LABELS) as Array<
+                      keyof typeof TEACHER_PERMISSION_LABELS
+                    >
+                  ).map((permKey) => {
                     const checked = newTeacherPermissions.includes(permKey);
                     return (
-                      <label key={permKey} className="flex items-center space-x-2 p-2 border rounded-lg cursor-pointer hover:bg-stone-50">
+                      <label
+                        key={permKey}
+                        className="flex items-center space-x-2 p-2 border border-stone-200 rounded-xl cursor-pointer hover:bg-stone-50"
+                      >
                         <input
                           type="checkbox"
                           checked={checked}
                           onChange={() => {
                             if (checked) {
-                              setNewTeacherPermissions(newTeacherPermissions.filter(p => p !== permKey));
+                              setNewTeacherPermissions(
+                                newTeacherPermissions.filter((p) => p !== permKey)
+                              );
                             } else {
                               setNewTeacherPermissions([...newTeacherPermissions, permKey]);
                             }
                           }}
-                          className="rounded text-emerald-800"
+                          className="rounded text-emerald-700"
                         />
                         <span className="text-stone-800">{TEACHER_PERMISSION_LABELS[permKey]}</span>
                       </label>
@@ -2013,11 +2212,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-bold text-stone-800">Prazo de Validade do Convite</label>
+                <label className="text-xs font-bold text-stone-800">Prazo de Validade</label>
                 <select
                   value={inviteValidityDays}
                   onChange={(e) => setInviteValidityDays(Number(e.target.value))}
-                  className="w-full text-xs p-2.5 border border-stone-300 rounded-xl bg-white"
+                  className="w-full text-xs px-3.5 py-2.5 border border-stone-300 rounded-xl bg-white text-stone-900"
                 >
                   <option value={7}>7 dias (Padrão)</option>
                   <option value={14}>14 dias</option>
@@ -2029,15 +2228,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => setInviteModalOpen(false)}
-                  className="flex-1 py-2.5 border border-stone-300 rounded-xl text-xs font-semibold text-stone-700 hover:bg-stone-50"
+                  className="flex-1 py-2.5 border border-stone-300 rounded-xl text-xs font-semibold text-stone-700 hover:bg-stone-50 cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 py-2.5 bg-emerald-800 hover:bg-emerald-900 text-white rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1.5 shadow-xs"
+                  className="flex-1 py-2.5 bg-emerald-850 hover:bg-emerald-950 text-white rounded-xl text-xs font-semibold transition flex items-center justify-center space-x-1.5 cursor-pointer"
                 >
-                  <Send className="w-3.5 h-3.5" />
+                  <Send className="w-3.5 h-3.5 text-amber-300" />
                   <span>Gerar & Expedir Convite</span>
                 </button>
               </div>
@@ -2047,92 +2246,103 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       )}
 
       {/* ======================================================== */}
-      {/* MODAL 2: CONFIRMAÇÃO DE CONVITE EXPEDIDO COM TOKEN E LINK */}
+      {/* MODAL 2: CONFIRMAÇÃO DE CONVITE EXPEDIDO */}
       {/* ======================================================== */}
       {lastDispatchedInvite && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/70 backdrop-blur-sm animate-fade-in font-sans">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/60 backdrop-blur-xs animate-fade-in">
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-stone-200 space-y-4">
             <div className="text-center space-y-2">
-              <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center mx-auto">
+              <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-800 border border-emerald-200 flex items-center justify-center mx-auto">
                 <CheckCircle2 className="w-6 h-6" />
               </div>
-              <h3 className="font-serif font-bold text-xl text-black">
-                Convite Administrativo Despachado
-              </h3>
+              <h3 className="font-serif font-bold text-xl text-stone-900">Convite Administrativo Despachado</h3>
               <p className="text-xs text-stone-600">
-                O convite para o docente foi gerado com token criptograficamente seguro e associado ao e-mail:
+                Token único gerado e associado ao e-mail:
               </p>
-              <div className="font-mono text-sm font-bold text-emerald-900 bg-emerald-50 py-1.5 px-3 rounded-lg border border-emerald-200 inline-block">
+              <div className="font-mono text-xs font-bold text-emerald-900 bg-emerald-50 py-1.5 px-3 rounded-xl border border-emerald-200 inline-block">
                 {lastDispatchedInvite.email}
               </div>
             </div>
 
             <div className="bg-stone-50 rounded-xl p-4 border border-stone-200 space-y-3 text-xs">
               <div>
-                <span className="text-stone-500 font-bold block mb-1">Token de Utilização Única:</span>
+                <span className="text-stone-600 font-semibold block mb-1">
+                  Token de Utilização Única:
+                </span>
                 <div className="flex items-center space-x-2">
                   <input
                     type="text"
                     readOnly
                     value={lastDispatchedInvite.token}
-                    className="flex-1 font-mono font-bold text-base p-2 bg-white border border-stone-300 rounded-lg text-slate-900"
+                    className="flex-1 font-mono font-bold text-sm p-2 bg-white border border-stone-300 rounded-xl text-stone-900"
                   />
                   <button
+                    type="button"
                     onClick={() => {
                       navigator.clipboard.writeText(lastDispatchedInvite.token);
                       setCopiedToken(true);
                       setTimeout(() => setCopiedToken(false), 2000);
                     }}
-                    className="px-3 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg font-bold flex items-center space-x-1"
+                    className="px-3.5 py-2 bg-emerald-850 hover:bg-emerald-950 text-white rounded-xl font-semibold flex items-center space-x-1 cursor-pointer"
                   >
-                    {copiedToken ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
-                    <span>{copiedToken ? 'Copiado!' : 'Copiar'}</span>
+                    {copiedToken ? (
+                      <Check className="w-4 h-4 text-amber-300" />
+                    ) : (
+                      <Copy className="w-4 h-4" />
+                    )}
+                    <span>{copiedToken ? 'Copiado' : 'Copiar'}</span>
                   </button>
                 </div>
               </div>
 
               <div>
-                <span className="text-stone-500 font-bold block mb-1">Link de Ativação Direta:</span>
+                <span className="text-stone-600 font-semibold block mb-1">
+                  Link de Ativação Direta:
+                </span>
                 <div className="flex items-center space-x-2">
                   <input
                     type="text"
                     readOnly
                     value={lastDispatchedInvite.inviteLink}
-                    className="flex-1 font-mono text-[11px] p-2 bg-white border border-stone-300 rounded-lg text-stone-700 truncate"
+                    className="flex-1 font-mono text-[11px] p-2 bg-white border border-stone-300 rounded-xl text-stone-700 truncate"
                   />
                   <button
+                    type="button"
                     onClick={() => {
                       navigator.clipboard.writeText(lastDispatchedInvite.inviteLink);
                       setCopiedLink(true);
                       setTimeout(() => setCopiedLink(false), 2000);
                     }}
-                    className="px-3 py-2 bg-emerald-800 hover:bg-emerald-900 text-white rounded-lg font-bold flex items-center space-x-1"
+                    className="px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl font-semibold flex items-center space-x-1 cursor-pointer"
                   >
-                    {copiedLink ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
-                    <span>{copiedLink ? 'Copiado!' : 'Link'}</span>
+                    {copiedLink ? (
+                      <Check className="w-4 h-4" />
+                    ) : (
+                      <Copy className="w-4 h-4" />
+                    )}
+                    <span>{copiedLink ? 'Copiado' : 'Link'}</span>
                   </button>
                 </div>
               </div>
 
               <div className="text-[11px] text-stone-500">
-                Válido até: <strong>{lastDispatchedInvite.expiresAt}</strong>. Quando o professor ativar a conta com este token, o perfil será promovido para <strong>teacher</strong> e o status para <strong>ACTIVE</strong>.
+                Válido até: <strong>{lastDispatchedInvite.expiresAt}</strong>.
               </div>
 
               {emailDispatchNote && (
-                <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-[11px] text-amber-950">
+                <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-[11px] text-amber-900">
                   {emailDispatchNote}
                 </div>
               )}
             </div>
 
-            <div className="pt-2">
-              <button
-                onClick={() => setLastDispatchedInvite(null)}
-                className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl transition"
-              >
-                Concluir & Fechar
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => setLastDispatchedInvite(null)}
+              className="w-full py-2.5 bg-emerald-850 hover:bg-emerald-950 text-white font-semibold text-xs rounded-xl transition cursor-pointer"
+            >
+              Concluir
+            </button>
           </div>
         </div>
       )}
@@ -2141,22 +2351,33 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       {/* MODAL 3: EDITAR PROFESSOR */}
       {/* ======================================================== */}
       {editingTeacher && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/70 backdrop-blur-sm animate-fade-in font-sans">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-stone-200 space-y-4 max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/60 backdrop-blur-xs animate-fade-in">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border border-stone-200 space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-stone-200 pb-3">
-              <h3 className="font-serif font-bold text-lg text-black">Editar Informações do Professor</h3>
-              <button onClick={() => setEditingTeacher(null)} className="text-stone-400 hover:text-stone-700">✕</button>
+              <h3 className="font-serif font-bold text-lg text-stone-900">
+                Editar Informações do Professor
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditingTeacher(null)}
+                className="text-stone-400 hover:text-stone-700 p-1.5 rounded-lg cursor-pointer"
+                aria-label="Fechar modal"
+              >
+                <X className="w-5 h-5" />
+              </button>
             </div>
 
             <form onSubmit={handleSaveEditTeacher} className="space-y-3.5">
               <div className="space-y-1">
-                <label className="text-xs font-bold text-stone-800">E-mail Institucional (Imutável por RBAC)</label>
+                <label className="text-xs font-bold text-stone-800">
+                  E-mail Institucional (Imutável)
+                </label>
                 <input
                   type="text"
                   readOnly
                   disabled
                   value={editingTeacher.email}
-                  className="w-full text-xs p-2.5 border border-stone-200 bg-stone-100 rounded-xl font-mono text-stone-600 cursor-not-allowed"
+                  className="w-full text-xs px-3.5 py-2.5 border border-stone-200 bg-stone-100 rounded-xl font-mono text-stone-600 cursor-not-allowed"
                 />
               </div>
 
@@ -2166,7 +2387,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   type="text"
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
-                  className="w-full text-xs p-2.5 border border-stone-300 rounded-xl"
+                  className="w-full text-xs px-3.5 py-2.5 border border-stone-300 rounded-xl text-stone-900"
                 />
               </div>
 
@@ -2176,7 +2397,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   type="text"
                   value={editInstitution}
                   onChange={(e) => setEditInstitution(e.target.value)}
-                  className="w-full text-xs p-2.5 border border-stone-300 rounded-xl"
+                  className="w-full text-xs px-3.5 py-2.5 border border-stone-300 rounded-xl text-stone-900"
                 />
               </div>
 
@@ -2186,30 +2407,35 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   type="text"
                   value={editPhone}
                   onChange={(e) => setEditPhone(e.target.value)}
-                  className="w-full text-xs p-2.5 border border-stone-300 rounded-xl"
+                  className="w-full text-xs px-3.5 py-2.5 border border-stone-300 rounded-xl text-stone-900"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-bold text-stone-800">Disciplinas de Atuação</label>
+                <label className="text-xs font-bold text-stone-800">
+                  Disciplinas de Atuação
+                </label>
                 <div className="grid grid-cols-2 gap-2 text-xs">
-                  {SUBJECTS.map(sub => {
+                  {SUBJECTS.map((sub) => {
                     const checked = editSpecialties.includes(sub);
                     return (
-                      <label key={sub} className="flex items-center space-x-2 p-2 border rounded-lg cursor-pointer hover:bg-stone-50">
+                      <label
+                        key={sub}
+                        className="flex items-center space-x-2 p-2 border border-stone-200 rounded-xl cursor-pointer hover:bg-stone-50"
+                      >
                         <input
                           type="checkbox"
                           checked={checked}
                           onChange={() => {
                             if (checked) {
                               if (editSpecialties.length > 1) {
-                                setEditSpecialties(editSpecialties.filter(s => s !== sub));
+                                setEditSpecialties(editSpecialties.filter((s) => s !== sub));
                               }
                             } else {
                               setEditSpecialties([...editSpecialties, sub]);
                             }
                           }}
-                          className="rounded text-emerald-800"
+                          className="rounded text-emerald-700"
                         />
                         <span className="text-stone-800">{sub}</span>
                       </label>
@@ -2219,23 +2445,32 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-bold text-stone-800">Permissões Activas do Professor</label>
+                <label className="text-xs font-bold text-stone-800">
+                  Permissões Activas
+                </label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                  {(Object.keys(TEACHER_PERMISSION_LABELS) as Array<keyof typeof TEACHER_PERMISSION_LABELS>).map(permKey => {
+                  {(
+                    Object.keys(TEACHER_PERMISSION_LABELS) as Array<
+                      keyof typeof TEACHER_PERMISSION_LABELS
+                    >
+                  ).map((permKey) => {
                     const checked = editPermissions.includes(permKey);
                     return (
-                      <label key={permKey} className="flex items-center space-x-2 p-2 border rounded-lg cursor-pointer hover:bg-stone-50">
+                      <label
+                        key={permKey}
+                        className="flex items-center space-x-2 p-2 border border-stone-200 rounded-xl cursor-pointer hover:bg-stone-50"
+                      >
                         <input
                           type="checkbox"
                           checked={checked}
                           onChange={() => {
                             if (checked) {
-                              setEditPermissions(editPermissions.filter(p => p !== permKey));
+                              setEditPermissions(editPermissions.filter((p) => p !== permKey));
                             } else {
                               setEditPermissions([...editPermissions, permKey]);
                             }
                           }}
-                          className="rounded text-emerald-800"
+                          className="rounded text-emerald-700"
                         />
                         <span className="text-stone-800">{TEACHER_PERMISSION_LABELS[permKey]}</span>
                       </label>
@@ -2248,13 +2483,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => setEditingTeacher(null)}
-                  className="flex-1 py-2.5 border border-stone-300 rounded-xl text-xs font-semibold text-stone-700 hover:bg-stone-50"
+                  className="flex-1 py-2.5 border border-stone-300 rounded-xl text-xs font-semibold text-stone-700 hover:bg-stone-50 cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition shadow-xs"
+                  className="flex-1 py-2.5 bg-emerald-850 hover:bg-emerald-950 text-white rounded-xl text-xs font-semibold transition cursor-pointer"
                 >
                   Salvar Alterações
                 </button>
@@ -2268,41 +2503,46 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       {/* MODAL 4: SUSPENDER CONTA DO PROFESSOR */}
       {/* ======================================================== */}
       {suspendingTeacher && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/70 backdrop-blur-sm animate-fade-in font-sans">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/60 backdrop-blur-xs animate-fade-in">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-stone-200 space-y-4">
-            <div className="w-12 h-12 rounded-full bg-amber-100 text-amber-800 flex items-center justify-center mx-auto">
+            <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-700 border border-amber-200 flex items-center justify-center mx-auto">
               <Ban className="w-6 h-6" />
             </div>
 
             <div className="text-center space-y-2">
-              <h3 className="font-serif font-bold text-lg text-black">
+              <h3 className="font-serif font-bold text-lg text-stone-900">
                 Suspender Acesso do Professor
               </h3>
               <p className="text-xs text-stone-600">
-                Tem a certeza que deseja suspender a conta do docente <strong>{suspendingTeacher.name}</strong> ({suspendingTeacher.email})?
+                Tem a certeza que deseja suspender a conta de <strong>{suspendingTeacher.name}</strong> ({suspendingTeacher.email})?
               </p>
-              <div className="text-[11px] text-amber-900 bg-amber-50 p-2.5 rounded-lg border border-amber-200 text-left">
-                Esta ação bloqueará de imediato o acesso do utilizador ao Painel do Professor, publicação de materiais e avaliações.
+              <div className="text-[11px] text-amber-900 bg-amber-50 p-2.5 rounded-xl border border-amber-200 text-left">
+                Esta ação bloqueará de imediato o acesso ao Painel Docente e às avaliações.
               </div>
             </div>
 
             <div className="space-y-1">
-              <label className="text-xs font-bold text-stone-800">Motivo da Suspensão (Obrigatório para Auditoria) *</label>
+              <label className="text-xs font-bold text-stone-800">
+                Motivo da Suspensão (Obrigatório) *
+              </label>
               <textarea
                 rows={3}
                 required
-                placeholder="Indique a justificação pedagógica ou administrativa da suspensão..."
+                placeholder="Indique a justificação da suspensão..."
                 value={suspensionReason}
                 onChange={(e) => setSuspensionReason(e.target.value)}
-                className="w-full text-xs p-2.5 border border-stone-300 rounded-xl focus:outline-hidden focus:border-amber-600 resize-none"
+                className="w-full text-xs p-3 border border-stone-300 rounded-xl focus:outline-hidden focus:border-amber-600 resize-none text-stone-900"
               />
             </div>
 
-            <div className="flex space-x-2 pt-2">
+            <div className="flex space-x-2 pt-1">
               <button
                 type="button"
-                onClick={() => { setSuspendingTeacher(null); setSuspensionReason(''); }}
-                className="flex-1 py-2.5 border border-stone-300 rounded-xl text-xs font-semibold text-stone-700 hover:bg-stone-50"
+                onClick={() => {
+                  setSuspendingTeacher(null);
+                  setSuspensionReason('');
+                }}
+                className="flex-1 py-2.5 border border-stone-300 rounded-xl text-xs font-semibold text-stone-700 hover:bg-stone-50 cursor-pointer"
               >
                 Cancelar
               </button>
@@ -2310,7 +2550,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 type="button"
                 disabled={!suspensionReason.trim()}
                 onClick={handleConfirmSuspension}
-                className="flex-1 py-2.5 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold transition shadow-xs"
+                className="flex-1 py-2.5 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white rounded-xl text-xs font-semibold transition cursor-pointer"
               >
                 Confirmar Suspensão
               </button>
@@ -2323,36 +2563,37 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       {/* MODAL 5: REVOGAR AUTORIZAÇÃO DOCENTE */}
       {/* ======================================================== */}
       {revokingTeacher && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/70 backdrop-blur-sm animate-fade-in font-sans">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/60 backdrop-blur-xs animate-fade-in">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-stone-200 space-y-4">
-            <div className="w-12 h-12 rounded-full bg-rose-100 text-rose-700 flex items-center justify-center mx-auto">
+            <div className="w-12 h-12 rounded-2xl bg-rose-50 text-rose-700 border border-rose-200 flex items-center justify-center mx-auto">
               <AlertTriangle className="w-6 h-6" />
             </div>
 
             <div className="text-center space-y-2">
-              <h3 className="font-serif font-bold text-lg text-black">
+              <h3 className="font-serif font-bold text-lg text-stone-900">
                 Revogar Autorização Pedagógica
               </h3>
               <p className="text-xs text-stone-600 leading-relaxed">
-                Esta ação revogará definitivamente as permissões de docência de <strong>{revokingTeacher.name}</strong> ({revokingTeacher.email}).
+                Esta ação revogará definitivamente as permissões de docência de{' '}
+                <strong>{revokingTeacher.name}</strong> ({revokingTeacher.email}).
               </p>
-              <p className="text-[11px] text-rose-700 font-bold bg-rose-50 p-2.5 rounded-lg border border-rose-200">
-                Acesso ao painel docente e às turmas cancelado permanentemente. A ação será registada nos registos de auditoria administrativa.
+              <p className="text-[11px] text-rose-800 font-medium bg-rose-50 p-2.5 rounded-xl border border-rose-200">
+                O acesso ao painel docente e às turmas será cancelado permanentemente e registado na auditoria.
               </p>
             </div>
 
-            <div className="flex space-x-2 pt-2">
+            <div className="flex space-x-2 pt-1">
               <button
                 type="button"
                 onClick={() => setRevokingTeacher(null)}
-                className="flex-1 py-2.5 border border-stone-300 rounded-xl text-xs font-semibold text-stone-700 hover:bg-stone-50"
+                className="flex-1 py-2.5 border border-stone-300 rounded-xl text-xs font-semibold text-stone-700 hover:bg-stone-50 cursor-pointer"
               >
                 Cancelar
               </button>
               <button
                 type="button"
                 onClick={handleConfirmRevocation}
-                className="flex-1 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold transition shadow-xs"
+                className="flex-1 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-semibold transition cursor-pointer"
               >
                 Revogar em Definitivo
               </button>
@@ -2360,7 +2601,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           </div>
         </div>
       )}
-
     </div>
   );
 };

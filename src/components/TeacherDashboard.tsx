@@ -32,7 +32,6 @@ import {
   Film, 
   Download, 
   Check,
-  Sparkles,
   GraduationCap,
   MessageSquare,
   Send,
@@ -40,7 +39,6 @@ import {
   Star,
   Users,
   PlusCircle,
-  BarChart3,
   LogOut,
   Edit,
   Lock
@@ -547,31 +545,25 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
 
   if (!isAuthorized) {
     return (
-      <div className="bg-white rounded-2xl p-8 border border-stone-200 shadow-md max-w-2xl mx-auto space-y-6 text-center animate-fade-in font-sans">
-        <div className={`w-16 h-16 rounded-2xl flex items-center justify-center mx-auto ${
-          normalizedStatus === 'SUSPENDED' 
-            ? 'bg-amber-100 text-amber-700' 
-            : normalizedStatus === 'REVOKED'
-            ? 'bg-rose-100 text-rose-700'
-            : 'bg-blue-100 text-blue-700'
-        }`}>
-          <AlertTriangle className="w-8 h-8" />
+      <div className="bg-white rounded-2xl p-6 sm:p-10 border border-stone-200 shadow-sm max-w-2xl mx-auto space-y-6 text-center animate-fade-in">
+        <div
+          className={`w-14 h-14 rounded-2xl flex items-center justify-center mx-auto border ${
+            normalizedStatus === 'SUSPENDED'
+              ? 'bg-amber-50 text-amber-700 border-amber-200'
+              : normalizedStatus === 'REVOKED'
+              ? 'bg-rose-50 text-rose-700 border-rose-200'
+              : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+          }`}
+        >
+          <AlertTriangle className="w-7 h-7" />
         </div>
 
         <div className="space-y-2">
-          <div className="flex items-center justify-center space-x-2">
-            <span className={`text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider ${
-              normalizedStatus === 'SUSPENDED'
-                ? 'bg-amber-100 text-amber-950 border border-amber-300'
-                : normalizedStatus === 'REVOKED'
-                ? 'bg-rose-100 text-rose-950 border border-rose-300'
-                : 'bg-blue-100 text-blue-950 border border-blue-300'
-            }`}>
-              Estado da Conta: {normalizedStatus}
-            </span>
+          <div className="inline-flex items-center px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider border bg-stone-100 text-stone-700 border-stone-200">
+            Estado da Conta: {normalizedStatus}
           </div>
 
-          <h2 className="text-2xl font-serif font-bold text-stone-900">
+          <h2 className="font-serif text-2xl sm:text-3xl font-bold text-stone-900">
             {normalizedStatus === 'SUSPENDED'
               ? 'Conta Docente Suspensa'
               : normalizedStatus === 'REVOKED'
@@ -579,27 +571,31 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
               : 'Acesso Docente Não Ativado'}
           </h2>
 
-          <p className="text-sm text-stone-600 leading-relaxed max-w-lg mx-auto">
+          <p className="text-xs sm:text-sm text-stone-600 leading-relaxed max-w-lg mx-auto">
             {normalizedStatus === 'SUSPENDED'
-              ? `O seu acesso às funcionalidades de elaboração de testes, exames e correcções discursivas foi temporariamente suspenso pela administração central.${teacher.suspensionReason ? ` Motivo: "${teacher.suspensionReason}"` : ''}`
+              ? `O seu acesso às funcionalidades de elaboração de testes, exames e correcções foi temporariamente suspenso pela administração.${teacher.suspensionReason ? ` Motivo: "${teacher.suspensionReason}"` : ''}`
               : normalizedStatus === 'REVOKED'
-              ? 'As suas credenciais de professor foram revogadas permanentemente pela administração central do Exame Master. Todas as funcionalidades foram bloqueadas.'
+              ? 'As suas credenciais de docente foram revogadas pela administração do Exame Master. Todas as funcionalidades foram bloqueadas.'
               : 'A sua conta docente ainda não foi ativada com um token de convite válido emitido pela administração.'}
           </p>
         </div>
 
         <div className="p-4 bg-stone-50 rounded-xl border border-stone-200 text-xs text-stone-600 space-y-1 text-left">
-          <div className="font-bold text-stone-800">Docente: {teacher.name} ({teacher.email})</div>
+          <div className="font-bold text-stone-900">Docente: {teacher.name} ({teacher.email})</div>
           <div>Instituição: {teacher.institution}</div>
-          <div>Para suporte ou regularização, contacte a administração central: <span className="font-mono text-emerald-800 font-bold">admin@examemaster.co.mz</span></div>
+          <div>
+            Suporte administrativo:{' '}
+            <span className="font-mono text-emerald-900 font-bold">admin@examemaster.co.mz</span>
+          </div>
         </div>
 
         <div className="pt-2 flex justify-center">
           <button
+            type="button"
             onClick={onOpenSwitchRole}
-            className="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition shadow-xs cursor-pointer"
+            className="px-6 py-2.5 bg-emerald-850 hover:bg-emerald-950 text-white rounded-xl text-xs font-semibold transition shadow-sm cursor-pointer"
           >
-            Alternar de Conta / Acesso
+            Alternar Conta / Acesso
           </button>
         </div>
       </div>
@@ -608,87 +604,91 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
 
   return (
     <div className="space-y-6 animate-fade-in">
-      
       {/* Feedback Toast Notifications */}
       {feedbackSuccess && (
-        <div className="bg-emerald-800 text-white p-4 rounded-xl shadow-lg border border-emerald-700 flex items-center justify-between animate-fade-in">
-          <div className="flex items-center space-x-3">
-            <CheckCircle className="w-5 h-5 text-emerald-300 shrink-0" />
+        <div className="bg-emerald-850 text-white px-4 py-3 rounded-xl border border-emerald-700 shadow-sm flex items-center justify-between gap-3">
+          <div className="flex items-center space-x-2.5">
+            <CheckCircle className="w-4 h-4 text-amber-300 shrink-0" />
             <span className="text-xs sm:text-sm font-medium">{feedbackSuccess}</span>
           </div>
-          <button 
+          <button
+            type="button"
             onClick={() => setFeedbackSuccess(null)}
-            className="text-emerald-300 hover:text-white p-1"
+            className="text-emerald-200 hover:text-white p-1 cursor-pointer"
+            aria-label="Fechar aviso"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
       )}
       {feedbackError && (
-        <div className="bg-rose-700 text-white p-4 rounded-xl shadow-lg border border-rose-800 flex items-center justify-between animate-fade-in">
-          <div className="flex items-center space-x-3">
-            <AlertTriangle className="w-5 h-5 text-amber-300 shrink-0" />
+        <div className="bg-rose-900 text-white px-4 py-3 rounded-xl border border-rose-700 shadow-sm flex items-center justify-between gap-3">
+          <div className="flex items-center space-x-2.5">
+            <AlertTriangle className="w-4 h-4 text-rose-200 shrink-0" />
             <span className="text-xs sm:text-sm font-medium">{feedbackError}</span>
           </div>
-          <button 
+          <button
+            type="button"
             onClick={() => setFeedbackError(null)}
-            className="text-rose-200 hover:text-white p-1"
+            className="text-rose-200 hover:text-white p-1 cursor-pointer"
+            aria-label="Fechar erro"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
       )}
 
-      {/* Teacher Profile Banner */}
-      <div className="bg-stone-900 text-white rounded-2xl p-6 sm:p-8 border border-stone-800 shadow-md relative overflow-hidden">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
-          <div className="space-y-3 max-w-2xl">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="bg-amber-400 text-stone-950 font-bold px-2.5 py-0.5 rounded-full text-[11px] uppercase tracking-wider flex items-center space-x-1">
-                <Award className="w-3.5 h-3.5" />
-                <span>Perfil de Professor / Docente Autor</span>
+      {/* Teacher Institutional Header */}
+      <div className="bg-emerald-850 text-white rounded-2xl p-6 sm:p-8 shadow-lg border border-emerald-900">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
+          <div className="space-y-2.5 max-w-2xl">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="inline-flex items-center space-x-1.5 bg-amber-400/20 text-amber-300 font-semibold px-3 py-1 rounded-full border border-amber-400/30">
+                <Award className="w-3.5 h-3.5 text-amber-300" />
+                <span>Docente Autorizado</span>
               </span>
-              <span className="text-stone-400 text-xs">
-                {teacher.institution}
-              </span>
+              <span className="text-emerald-200">{teacher.institution}</span>
+              <span className="text-emerald-600">·</span>
+              <span className="text-emerald-200 font-mono text-[11px]">{teacher.email}</span>
             </div>
 
-            <h1 className="text-2xl sm:text-3xl font-serif font-bold text-white tracking-tight">
+            <h1 className="font-serif text-2xl sm:text-3xl font-bold text-white tracking-tight">
               {teacher.name}
             </h1>
 
-            <p className="text-stone-300 text-xs sm:text-sm leading-relaxed">
-              Carregamento ágil de materiais didáticos: basta anexar o arquivo, definir o tema e a disciplina para disponibilizar aos estudantes.
-            </p>
-
-            <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
-              <span className="text-stone-400">Disciplinas:</span>
-              {teacher.specialties.map(spec => (
-                <span key={spec} className="bg-stone-800 text-amber-300 px-2.5 py-0.5 rounded-md font-medium border border-stone-700">
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              <span className="text-emerald-200 mr-1">Disciplinas atribuídas:</span>
+              {teacher.specialties.map((spec) => (
+                <span
+                  key={spec}
+                  className="bg-emerald-950/70 text-amber-200 px-2.5 py-0.5 rounded-full font-medium border border-emerald-700"
+                >
                   {spec}
                 </span>
               ))}
+              <span className="text-emerald-200 ml-2 font-mono text-[11px]">
+                {(teacher.permissions || DEFAULT_TEACHER_PERMISSIONS).length} permissões activas
+              </span>
             </div>
           </div>
 
-          {/* Quick Actions Panel */}
-          <div className="bg-stone-800/80 backdrop-blur-xs p-4 sm:p-5 rounded-xl border border-stone-700 shrink-0 space-y-3 min-w-[260px]">
-            <div className="text-xs font-semibold text-stone-300 uppercase tracking-wider">Ações do Docente</div>
-            
-            <div className="space-y-2 text-xs">
-              <div className="flex justify-between py-1 border-b border-stone-700/60">
-                <span className="text-stone-400">E-mail:</span>
-                <span className="text-stone-200 font-mono text-[11px]">{teacher.email}</span>
-              </div>
-              <div className="flex justify-between py-1 border-b border-stone-700/60">
-                <span className="text-stone-400">Fluxo:</span>
-                <span className="text-emerald-400 font-bold">Upload Rápido (Arquivo + Tema + Disciplina)</span>
-              </div>
-            </div>
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setUploadCategory('exam');
+                setActiveTab('upload_hub');
+              }}
+              className="px-4 py-2.5 bg-amber-400 hover:bg-amber-300 text-stone-900 rounded-xl text-xs font-bold transition shadow-sm flex items-center space-x-1.5 cursor-pointer"
+            >
+              <UploadCloud className="w-4 h-4" />
+              <span>Publicar Conteúdo</span>
+            </button>
 
             <button
+              type="button"
               onClick={onLogout || onOpenSwitchRole}
-              className="w-full text-center py-2 bg-stone-700 hover:bg-rose-800 text-white rounded-lg text-xs font-semibold transition flex items-center justify-center space-x-1.5 cursor-pointer"
+              className="px-3.5 py-2.5 bg-emerald-950/60 hover:bg-rose-800 text-white border border-emerald-700 rounded-xl text-xs font-semibold transition flex items-center space-x-1.5 cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>Terminar Sessão</span>
@@ -697,295 +697,166 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
         </div>
       </div>
 
-      {/* Real Teacher Metrics */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm flex items-center space-x-4">
-          <div className="w-12 h-12 rounded-xl bg-blue-100 text-blue-900 flex items-center justify-center shrink-0">
-            <Users className="w-6 h-6" />
-          </div>
+      {/* Unified KPI Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="bg-white p-4 rounded-2xl border border-stone-200 shadow-2xs flex items-center justify-between">
           <div>
-            <div className="text-2xl sm:text-3xl font-serif font-bold text-black">{enrolledStudents.length}</div>
-            <div className="text-xs sm:text-sm text-black font-semibold mt-1">Alunos na Disciplina</div>
+            <div className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
+              Alunos na Disciplina
+            </div>
+            <div className="text-2xl font-bold font-mono tabular-nums text-emerald-950 mt-1">
+              {enrolledStudents.length}
+            </div>
+          </div>
+          <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 flex items-center justify-center shrink-0">
+            <Users className="w-5 h-5" />
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm flex items-center space-x-4">
-          <div className="w-12 h-12 rounded-xl bg-emerald-100 text-emerald-900 flex items-center justify-center shrink-0">
-            <FileText className="w-6 h-6" />
-          </div>
+        <div className="bg-white p-4 rounded-2xl border border-stone-200 shadow-2xs flex items-center justify-between">
           <div>
-            <div className="text-2xl sm:text-3xl font-serif font-bold text-black">{myExams.length}</div>
-            <div className="text-xs sm:text-sm text-black font-semibold mt-1">Meus Exames</div>
+            <div className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
+              Meus Exames
+            </div>
+            <div className="text-2xl font-bold font-mono tabular-nums text-emerald-950 mt-1">
+              {myExams.length}
+            </div>
+          </div>
+          <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 flex items-center justify-center shrink-0">
+            <FileText className="w-5 h-5" />
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm flex items-center space-x-4">
-          <div className="w-12 h-12 rounded-xl bg-amber-100 text-amber-950 flex items-center justify-center shrink-0">
-            <BookOpen className="w-6 h-6" />
-          </div>
+        <div className="bg-white p-4 rounded-2xl border border-stone-200 shadow-2xs flex items-center justify-between">
           <div>
-            <div className="text-2xl sm:text-3xl font-serif font-bold text-black">{myManuals.length + myVideos.length}</div>
-            <div className="text-xs sm:text-sm text-black font-semibold mt-1">Manuais & Vídeos</div>
+            <div className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
+              Manuais & Vídeos
+            </div>
+            <div className="text-2xl font-bold font-mono tabular-nums text-emerald-950 mt-1">
+              {myManuals.length + myVideos.length}
+            </div>
+          </div>
+          <div className="w-10 h-10 rounded-xl bg-stone-100 text-stone-700 border border-stone-200 flex items-center justify-center shrink-0">
+            <BookOpen className="w-5 h-5" />
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm flex items-center space-x-4">
-          <div className="w-12 h-12 rounded-xl bg-rose-100 text-rose-900 flex items-center justify-center shrink-0">
-            <MessageSquare className="w-6 h-6" />
-          </div>
+        <div className="bg-white p-4 rounded-2xl border border-stone-200 shadow-2xs flex items-center justify-between">
           <div>
-            <div className="text-2xl sm:text-3xl font-serif font-bold text-black">{myMessagesCount}</div>
-            <div className="text-xs sm:text-sm text-black font-semibold mt-1">Mensagens Académicas</div>
+            <div className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
+              Mensagens Académicas
+            </div>
+            <div className="text-2xl font-bold font-mono tabular-nums text-emerald-950 mt-1">
+              {myMessagesCount}
+            </div>
+          </div>
+          <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 flex items-center justify-center shrink-0">
+            <MessageSquare className="w-5 h-5" />
           </div>
         </div>
       </div>
 
-      {/* Menu de funcionalidades */}
-      <div className="bg-white rounded-2xl border border-stone-200 p-5 sm:p-6 shadow-sm space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-stone-200 pb-3 gap-1">
-          <h3 className="font-serif font-bold text-lg sm:text-xl text-black">Menu de funcionalidades</h3>
-          <span className="text-xs text-stone-500">
-            Permissões activas: {(teacher.permissions || DEFAULT_TEACHER_PERMISSIONS).length}
-          </span>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
-          {/* Criar teste */}
-          <button 
-            type="button"
-            onClick={() => { setUploadCategory('exam'); setActiveTab('upload_hub'); }}
-            className="p-4 rounded-xl border border-stone-200 hover:border-emerald-700 bg-stone-50/70 hover:bg-white transition text-center space-y-2 group shadow-2xs cursor-pointer"
-          >
-            <div className="w-11 h-11 rounded-xl bg-emerald-100 group-hover:bg-emerald-800 text-emerald-900 group-hover:text-white flex items-center justify-center mx-auto transition shadow-2xs">
-              <PlusCircle className="w-5 h-5" />
-            </div>
-            <div className="font-serif font-bold text-xs sm:text-sm text-black">Criar teste</div>
-          </button>
-
-          {/* Banco de questões */}
-          <button 
-            type="button"
-            onClick={() => setActiveTab('questions')}
-            className="p-4 rounded-xl border border-stone-200 hover:border-emerald-700 bg-stone-50/70 hover:bg-white transition text-center space-y-2 group shadow-2xs cursor-pointer"
-          >
-            <div className="w-11 h-11 rounded-xl bg-blue-100 group-hover:bg-blue-800 text-blue-900 group-hover:text-white flex items-center justify-center mx-auto transition shadow-2xs">
-              <FileText className="w-5 h-5" />
-            </div>
-            <div className="font-serif font-bold text-xs sm:text-sm text-black">Banco de questões</div>
-          </button>
-
-          {/* Materiais */}
-          <button 
-            type="button"
-            onClick={() => setActiveTab('manuals')}
-            className="p-4 rounded-xl border border-stone-200 hover:border-emerald-700 bg-stone-50/70 hover:bg-white transition text-center space-y-2 group shadow-2xs cursor-pointer"
-          >
-            <div className="w-11 h-11 rounded-xl bg-amber-100 group-hover:bg-amber-800 text-amber-900 group-hover:text-white flex items-center justify-center mx-auto transition shadow-2xs">
-              <BookOpen className="w-5 h-5" />
-            </div>
-            <div className="font-serif font-bold text-xs sm:text-sm text-black">Materiais</div>
-          </button>
-
-          {/* Desempenho */}
-          <button 
-            type="button"
-            onClick={() => setActiveTab('students_evaluations')}
-            className="p-4 rounded-xl border border-stone-200 hover:border-emerald-700 bg-stone-50/70 hover:bg-white transition text-center space-y-2 group shadow-2xs cursor-pointer"
-          >
-            <div className="w-11 h-11 rounded-xl bg-indigo-100 group-hover:bg-indigo-800 text-indigo-900 group-hover:text-white flex items-center justify-center mx-auto transition shadow-2xs">
-              <BarChart3 className="w-5 h-5" />
-            </div>
-            <div className="font-serif font-bold text-xs sm:text-sm text-black">Desempenho</div>
-          </button>
-
-          {/* Dúvidas */}
-          <button 
-            type="button"
-            onClick={() => setActiveTab('students_evaluations')}
-            className="p-4 rounded-xl border border-stone-200 hover:border-emerald-700 bg-stone-50/70 hover:bg-white transition text-center space-y-2 group shadow-2xs cursor-pointer"
-          >
-            <div className="w-11 h-11 rounded-xl bg-rose-100 group-hover:bg-rose-800 text-rose-900 group-hover:text-white flex items-center justify-center mx-auto transition shadow-2xs">
-              <MessageSquare className="w-5 h-5" />
-            </div>
-            <div className="font-serif font-bold text-xs sm:text-sm text-black">Dúvidas</div>
-          </button>
-
-          {/* Aulas e vídeos */}
-          <button 
-            type="button"
-            onClick={() => setActiveTab('videos')}
-            className="p-4 rounded-xl border border-stone-200 hover:border-emerald-700 bg-stone-50/70 hover:bg-white transition text-center space-y-2 group shadow-2xs cursor-pointer"
-          >
-            <div className="w-11 h-11 rounded-xl bg-purple-100 group-hover:bg-purple-800 text-purple-900 group-hover:text-white flex items-center justify-center mx-auto transition shadow-2xs">
-              <Film className="w-5 h-5" />
-            </div>
-            <div className="font-serif font-bold text-xs sm:text-sm text-black">Aulas e vídeos</div>
-          </button>
-
-          {/* Sessões de revisão */}
-          <button 
-            type="button"
-            onClick={() => setActiveTab('students_evaluations')}
-            className="p-4 rounded-xl border border-stone-200 hover:border-emerald-700 bg-stone-50/70 hover:bg-white transition text-center space-y-2 group shadow-2xs cursor-pointer"
-          >
-            <div className="w-11 h-11 rounded-xl bg-teal-100 group-hover:bg-teal-800 text-teal-900 group-hover:text-white flex items-center justify-center mx-auto transition shadow-2xs">
-              <Award className="w-5 h-5" />
-            </div>
-            <div className="font-serif font-bold text-xs sm:text-sm text-black">Sessões de revisão</div>
-          </button>
-
-          {/* Estudantes */}
-          <button 
-            type="button"
-            onClick={() => setActiveTab('students_evaluations')}
-            className="p-4 rounded-xl border border-stone-200 hover:border-emerald-700 bg-stone-50/70 hover:bg-white transition text-center space-y-2 group shadow-2xs cursor-pointer"
-          >
-            <div className="w-11 h-11 rounded-xl bg-cyan-100 group-hover:bg-cyan-800 text-cyan-900 group-hover:text-white flex items-center justify-center mx-auto transition shadow-2xs">
-              <GraduationCap className="w-5 h-5" />
-            </div>
-            <div className="font-serif font-bold text-xs sm:text-sm text-black">Estudantes</div>
-          </button>
-        </div>
-      </div>
-
-      {/* Navigation Sub-Tabs */}
-      <div className="flex items-center space-x-2 border-b border-stone-200 pb-2 overflow-x-auto text-xs font-medium">
-        <button
-          onClick={() => setActiveTab('students_evaluations')}
-          className={`px-4 py-2.5 rounded-xl flex items-center space-x-2 transition shrink-0 ${
-            activeTab === 'students_evaluations'
-              ? 'bg-emerald-850 text-white font-bold shadow-xs'
-              : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100'
-          }`}
-        >
-          <GraduationCap className="w-4 h-4" />
-          <span>Alunos da Minha Disciplina & Avaliações ({enrolledStudents.length})</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('upload_hub')}
-          className={`px-4 py-2.5 rounded-xl flex items-center space-x-2 transition shrink-0 ${
-            activeTab === 'upload_hub'
-              ? 'bg-emerald-850 text-white font-bold shadow-xs'
-              : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100'
-          }`}
-        >
-          <UploadCloud className="w-4 h-4" />
-          <span>Carregar Novo Conteúdo</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('questions')}
-          className={`px-4 py-2.5 rounded-xl flex items-center space-x-2 transition shrink-0 ${
-            activeTab === 'questions'
-              ? 'bg-emerald-850 text-white font-bold shadow-xs'
-              : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100'
-          }`}
-        >
-          <PlusCircle className="w-4 h-4" />
-          <span>Banco de Questões</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('exams')}
-          className={`px-4 py-2.5 rounded-xl flex items-center space-x-2 transition shrink-0 ${
-            activeTab === 'exams'
-              ? 'bg-emerald-850 text-white font-bold shadow-xs'
-              : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100'
-          }`}
-        >
-          <FileText className="w-4 h-4" />
-          <span>Meus Exames Cadastrados ({myExams.length})</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('manuals')}
-          className={`px-4 py-2.5 rounded-xl flex items-center space-x-2 transition shrink-0 ${
-            activeTab === 'manuals'
-              ? 'bg-emerald-850 text-white font-bold shadow-xs'
-              : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100'
-          }`}
-        >
-          <BookOpen className="w-4 h-4" />
-          <span>Meus Manuais Publicados ({myManuals.length})</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('videos')}
-          className={`px-4 py-2.5 rounded-xl flex items-center space-x-2 transition shrink-0 ${
-            activeTab === 'videos'
-              ? 'bg-emerald-850 text-white font-bold shadow-xs'
-              : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100'
-          }`}
-        >
-          <Video className="w-4 h-4" />
-          <span>Minhas Vídeo Aulas ({myVideos.length})</span>
-        </button>
+      {/* Navigation Pill Tabs */}
+      <div className="bg-white p-1.5 rounded-2xl border border-stone-200 shadow-2xs overflow-x-auto no-scrollbar">
+        <nav className="flex items-center space-x-1 text-xs font-semibold min-w-max">
+          {[
+            { id: 'students_evaluations', label: `Alunos & Avaliações (${enrolledStudents.length})`, icon: GraduationCap },
+            { id: 'upload_hub', label: 'Carregar Conteúdo', icon: UploadCloud },
+            { id: 'questions', label: 'Banco de Questões', icon: PlusCircle },
+            { id: 'exams', label: `Meus Exames (${myExams.length})`, icon: FileText },
+            { id: 'manuals', label: `Meus Manuais (${myManuals.length})`, icon: BookOpen },
+            { id: 'videos', label: `Vídeo Aulas (${myVideos.length})`, icon: Video },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id as any)}
+                className={`px-3.5 py-2.5 rounded-xl flex items-center space-x-2 transition whitespace-nowrap cursor-pointer ${
+                  active
+                    ? 'bg-emerald-850 text-white shadow-xs'
+                    : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100'
+                }`}
+              >
+                <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-amber-300' : ''}`} />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </nav>
       </div>
 
       {/* ============================================================ */}
       {/* 0. ALUNOS DA MINHA DISCIPLINA & AVALIAÇÕES */}
       {/* ============================================================ */}
       {activeTab === 'students_evaluations' && (
-        <div className="space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <div className="text-xs text-stone-500 uppercase tracking-wider font-semibold">Turma da Disciplina</div>
-              <h2 className="text-xl sm:text-2xl font-serif font-bold text-stone-900">
-                Alunos Matriculados em {teacher.specialties.join(' & ')} ({enrolledStudents.length})
+              <div className="text-[11px] text-emerald-800 uppercase tracking-wider font-bold">
+                Turma da Disciplina
+              </div>
+              <h2 className="font-serif text-xl sm:text-2xl font-bold text-stone-900">
+                Estudantes em {teacher.specialties.join(' & ')} ({enrolledStudents.length})
               </h2>
-              <p className="text-xs sm:text-sm text-stone-600">
-                Acompanhamento pedagógico, avaliação individual e canal direto de tira-dúvidas.
+              <p className="text-xs text-stone-600 mt-0.5">
+                Acompanhamento pedagógico, lançamento de avaliações e canal directo de dúvidas.
               </p>
             </div>
 
-            <div className="flex items-center space-x-2 shrink-0 self-start sm:self-auto">
-              <span className="px-3 py-1 bg-emerald-100 text-emerald-900 font-bold text-xs rounded-lg border border-emerald-300 flex items-center space-x-1.5">
-                <UserCheck className="w-3.5 h-3.5" />
-                <span>{enrolledStudents.length} Aluno(s) Elegíveis</span>
-              </span>
+            <div className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-emerald-50 text-emerald-900 border border-emerald-200 rounded-full text-xs font-semibold self-start sm:self-auto">
+              <UserCheck className="w-3.5 h-3.5" />
+              <span>{enrolledStudents.length} Elegíveis</span>
             </div>
           </div>
 
           {enrolledStudents.length === 0 ? (
-            <div className="bg-white p-8 sm:p-12 rounded-2xl border border-stone-200 text-center space-y-3 shadow-2xs">
-              <div className="w-12 h-12 rounded-2xl bg-stone-100 text-stone-500 flex items-center justify-center mx-auto">
+            <div className="bg-white p-8 sm:p-10 rounded-2xl border border-stone-200 shadow-2xs text-center space-y-2.5">
+              <div className="w-12 h-12 rounded-2xl bg-stone-100 text-stone-500 flex items-center justify-center mx-auto border border-stone-200">
                 <GraduationCap className="w-6 h-6" />
               </div>
               <h3 className="font-serif font-bold text-base text-stone-900">
-                Nenhum aluno matriculado em {teacher.specialties.join(', ')} no momento
+                Nenhum aluno inscrito em {teacher.specialties.join(', ')}
               </h3>
-              <p className="text-xs text-stone-500 max-w-md mx-auto">
-                Assim que novos alunos se inscreverem nas disciplinas de {teacher.specialties.join(', ')} durante o cadastro ou no perfil, eles aparecerão automaticamente aqui para avaliação e orientação.
+              <p className="text-xs text-stone-500 max-w-md mx-auto leading-relaxed">
+                Quando novos estudantes se inscreverem em {teacher.specialties.join(', ')}, aparecerão automaticamente aqui para acompanhamento e avaliação.
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-5">
-              {enrolledStudents.map(student => {
-                const commonSubjects = teacher.specialties.filter(s => (student.enrolledSubjects || ['Matemática']).includes(s));
+            <div className="space-y-4">
+              {enrolledStudents.map((student) => {
+                const commonSubjects = teacher.specialties.filter((s) =>
+                  (student.enrolledSubjects || ['Matemática']).includes(s)
+                );
                 const studentAttemptsInSubject = allAttempts.filter(
-                  att => att.studentId === student.id && teacher.specialties.includes(att.subject)
+                  (att) => att.studentId === student.id && teacher.specialties.includes(att.subject)
                 );
                 const studentEvaluations = evaluations.filter(
-                  ev => ev.teacherId === teacher.id && ev.studentId === student.id
+                  (ev) => ev.teacherId === teacher.id && ev.studentId === student.id
                 );
                 const studentMessages = academicMessages.filter(
-                  msg => msg.teacherId === teacher.id && msg.studentId === student.id
+                  (msg) => msg.teacherId === teacher.id && msg.studentId === student.id
                 );
 
-                const avgScore = studentAttemptsInSubject.length > 0
-                  ? (studentAttemptsInSubject.reduce((acc, curr) => acc + curr.score, 0) / studentAttemptsInSubject.length).toFixed(1)
-                  : null;
+                const avgScore =
+                  studentAttemptsInSubject.length > 0
+                    ? (
+                        studentAttemptsInSubject.reduce((acc, curr) => acc + curr.score, 0) /
+                        studentAttemptsInSubject.length
+                      ).toFixed(1)
+                    : null;
 
                 return (
                   <div
                     key={student.id}
-                    className="bg-white rounded-2xl border border-stone-200 p-5 sm:p-6 shadow-2xs space-y-5 hover:border-emerald-700/60 transition"
+                    className="bg-white rounded-2xl border border-stone-200 shadow-2xs p-5 space-y-4"
                   >
                     {/* Student Header */}
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-stone-100 pb-4">
-                      <div className="flex items-start space-x-3.5">
-                        <div className="w-12 h-12 rounded-xl bg-emerald-850 text-amber-300 font-serif font-bold text-lg flex items-center justify-center shrink-0 border border-emerald-950 shadow-2xs">
+                      <div className="flex items-start space-x-3">
+                        <div className="w-11 h-11 rounded-xl bg-emerald-850 text-amber-300 font-serif font-bold text-base flex items-center justify-center shrink-0">
                           {student.name.charAt(0)}
                         </div>
                         <div className="space-y-1">
@@ -993,22 +864,26 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                             <h3 className="font-serif font-bold text-base sm:text-lg text-stone-900">
                               {student.name}
                             </h3>
-                            <span className="bg-emerald-100 text-emerald-900 text-[11px] font-bold px-2 py-0.5 rounded-md flex items-center space-x-1">
-                              <Check className="w-3 h-3 text-emerald-800" />
-                              <span>Inscrito em {commonSubjects.join(', ')}</span>
+                            <span className="bg-emerald-50 text-emerald-900 border border-emerald-200 text-[11px] font-semibold px-2.5 py-0.5 rounded-full inline-flex items-center space-x-1">
+                              <Check className="w-3 h-3" />
+                              <span>{commonSubjects.join(', ')}</span>
                             </span>
                           </div>
 
-                          <div className="text-xs text-stone-500 flex flex-wrap items-center gap-x-3 gap-y-1">
-                            <span>Alvo: <strong className="text-stone-800 font-semibold">{student.targetUniversity}</strong> ({student.targetCourse})</span>
+                          <div className="text-xs text-stone-500 flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                            <span>
+                              Alvo: <strong className="text-stone-700 font-semibold">{student.targetUniversity}</strong> ({student.targetCourse})
+                            </span>
                             <span>·</span>
-                            <span>Escola: <strong className="text-stone-800">{student.secondarySchool || 'ESG'}</strong> ({student.province || 'Moçambique'})</span>
+                            <span>
+                              {student.secondarySchool || 'ESG'} ({student.province || 'Moçambique'})
+                            </span>
                           </div>
                         </div>
                       </div>
 
                       {/* Fast Action Buttons */}
-                      <div className="flex items-center space-x-2 shrink-0 self-start sm:self-auto">
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
                         <button
                           type="button"
                           disabled={!canEvaluateStudents}
@@ -1020,7 +895,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                             setEvalComment('');
                             setEvalAction('');
                           }}
-                          className="px-3.5 py-2 bg-emerald-850 hover:bg-emerald-950 disabled:opacity-40 text-white rounded-xl text-xs font-bold transition shadow-xs flex items-center space-x-1.5"
+                          className="px-4 py-2 bg-emerald-850 hover:bg-emerald-950 disabled:opacity-40 text-white rounded-xl text-xs font-semibold transition flex items-center space-x-1.5 cursor-pointer"
                         >
                           <Star className="w-3.5 h-3.5 text-amber-300" />
                           <span>{canEvaluateStudents ? 'Lançar Avaliação' : 'Bloqueado'}</span>
@@ -1032,12 +907,12 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                             setChatStudent(student);
                             setChatMessageText('');
                           }}
-                          className="px-3.5 py-2 bg-stone-100 hover:bg-stone-200 text-stone-800 rounded-xl text-xs font-semibold transition border border-stone-300 flex items-center space-x-1.5"
+                          className="px-4 py-2 bg-stone-50 hover:bg-stone-100 text-stone-800 rounded-xl text-xs font-semibold transition border border-stone-200 flex items-center space-x-1.5 cursor-pointer"
                         >
                           <MessageSquare className="w-3.5 h-3.5 text-emerald-800" />
-                          <span>Contacto / Mensagens</span>
+                          <span>Mensagens</span>
                           {studentMessages.length > 0 && (
-                            <span className="bg-emerald-800 text-white text-[10px] px-1.5 py-0.2 rounded-full font-bold">
+                            <span className="bg-emerald-850 text-amber-300 text-[10px] px-1.5 py-0.5 rounded-full font-mono font-bold">
                               {studentMessages.length}
                             </span>
                           )}
@@ -1047,79 +922,77 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
 
                     {/* Stats & Diagnostic in Teacher's Subject */}
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                      <div className="p-3 bg-stone-50 rounded-xl border border-stone-100 space-y-1">
-                        <span className="text-stone-500 text-[11px] block">Simulados na sua Disciplina</span>
-                        <div className="font-serif font-bold text-lg text-stone-900">
-                          {studentAttemptsInSubject.length} <span className="text-xs font-sans font-normal text-stone-500">realizados</span>
+                      <div className="p-3 bg-stone-50 rounded-xl border border-stone-200 space-y-0.5">
+                        <span className="text-stone-500 text-[11px] block">Simulados na Disciplina</span>
+                        <div className="font-mono font-bold text-base text-stone-900 tabular-nums">
+                          {studentAttemptsInSubject.length}{' '}
+                          <span className="text-xs font-sans font-normal text-stone-500">realizados</span>
                         </div>
-                        <span className="text-[10px] text-stone-400 block">Exames e provas oficiais de {commonSubjects.join(', ')}</span>
                       </div>
 
-                      <div className="p-3 bg-stone-50 rounded-xl border border-stone-100 space-y-1">
-                        <span className="text-stone-500 text-[11px] block">Média Obtida em {commonSubjects.join(', ')}</span>
-                        <div className="font-serif font-bold text-lg text-emerald-800">
+                      <div className="p-3 bg-stone-50 rounded-xl border border-stone-200 space-y-0.5">
+                        <span className="text-stone-500 text-[11px] block">Média em {commonSubjects.join(', ')}</span>
+                        <div className="font-mono font-bold text-base text-emerald-900 tabular-nums">
                           {avgScore ? `${avgScore} / 20` : 'Sem simulados'}
                         </div>
-                        <span className="text-[10px] text-stone-400 block">Calculada com base nas resoluções da sua matéria</span>
                       </div>
 
-                      <div className="p-3 bg-stone-50 rounded-xl border border-stone-100 space-y-1">
-                        <span className="text-stone-500 text-[11px] block">Contacto Directo do Aluno</span>
-                        <div className="text-xs font-medium text-stone-800 truncate">
-                          {student.email}
-                        </div>
-                        <span className="text-[11px] text-stone-500 font-mono">{student.phone || '+258 84 ...'}</span>
+                      <div className="p-3 bg-stone-50 rounded-xl border border-stone-200 space-y-0.5">
+                        <span className="text-stone-500 text-[11px] block">Contacto do Aluno</span>
+                        <div className="text-xs font-medium text-stone-800 truncate">{student.email}</div>
+                        <span className="text-[11px] text-stone-500 font-mono">
+                          {student.phone || 'Sem telefone registado'}
+                        </span>
                       </div>
                     </div>
 
                     {/* History of Teacher Evaluations for this Student */}
-                    <div className="space-y-3 pt-2">
+                    <div className="space-y-2.5 pt-1">
                       <div className="flex items-center justify-between">
                         <h4 className="text-xs font-bold uppercase tracking-wider text-stone-700 flex items-center space-x-1.5">
                           <Award className="w-3.5 h-3.5 text-emerald-800" />
-                          <span>Suas Avaliações Registadas para {student.name} ({studentEvaluations.length})</span>
+                          <span>Avaliações Registadas ({studentEvaluations.length})</span>
                         </h4>
-                        <span className="text-[11px] text-stone-400">Visível no boletim pessoal do aluno</span>
+                        <span className="text-[11px] text-stone-400">Visível para o aluno</span>
                       </div>
 
                       {studentEvaluations.length === 0 ? (
-                        <div className="p-4 bg-stone-50/70 rounded-xl border border-dashed border-stone-300 text-center text-xs text-stone-500 space-y-1">
-                          <p>Você ainda não emitiu uma avaliação formal para este estudante.</p>
-                          <p className="text-[11px] text-stone-400">
-                            Clique em <strong>"Lançar Avaliação"</strong> acima para atribuir uma nota de 0 a 20 e fornecer parecer fundamentado.
-                          </p>
+                        <div className="p-3.5 bg-stone-50 rounded-xl border border-dashed border-stone-300 text-center text-xs text-stone-500">
+                          Nenhuma avaliação emitida ainda. Utilize "Lançar Avaliação" para registar nota e parecer.
                         </div>
                       ) : (
-                        <div className="space-y-2.5">
-                          {studentEvaluations.map(ev => (
+                        <div className="space-y-2">
+                          {studentEvaluations.map((ev) => (
                             <div
                               key={ev.id}
-                              className="p-4 bg-stone-50 border border-stone-200 rounded-xl space-y-2 text-xs"
+                              className="p-3.5 bg-stone-50 border border-stone-200 rounded-xl space-y-1.5 text-xs"
                             >
-                              <div className="flex items-center justify-between">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div className="flex items-center space-x-2">
-                                  <span className="font-serif font-bold text-emerald-950 text-sm">
-                                    Nota: {ev.scoreValores} / 20
+                                  <span className="font-mono font-bold text-emerald-950 tabular-nums text-sm">
+                                    {ev.scoreValores} / 20
                                   </span>
-                                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                                    ev.qualitativeAssessment === 'Excelente' || ev.qualitativeAssessment === 'Bom'
-                                      ? 'bg-emerald-100 text-emerald-800'
-                                      : ev.qualitativeAssessment === 'Suficiente'
-                                      ? 'bg-amber-100 text-amber-800'
-                                      : 'bg-rose-100 text-rose-800'
-                                  }`}>
+                                  <span
+                                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                      ev.qualitativeAssessment === 'Excelente' || ev.qualitativeAssessment === 'Bom'
+                                        ? 'bg-emerald-50 text-emerald-900 border-emerald-200'
+                                        : ev.qualitativeAssessment === 'Suficiente'
+                                        ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                        : 'bg-rose-50 text-rose-800 border-rose-200'
+                                    }`}
+                                  >
                                     {ev.qualitativeAssessment}
                                   </span>
-                                  <span className="text-[11px] text-stone-400">· Disciplina: {ev.subject}</span>
+                                  <span className="text-[11px] text-stone-500">· {ev.subject}</span>
                                 </div>
 
                                 <div className="flex items-center space-x-2">
-                                  <span className="text-[11px] text-stone-400">{ev.date}</span>
+                                  <span className="text-[11px] text-stone-400 font-mono">{ev.date}</span>
                                   {onDeleteEvaluation && (
                                     <button
                                       type="button"
                                       onClick={() => onDeleteEvaluation(ev.id)}
-                                      className="text-stone-400 hover:text-rose-600 p-1 rounded hover:bg-rose-50"
+                                      className="text-stone-400 hover:text-rose-700 p-1 rounded hover:bg-rose-50 cursor-pointer"
                                       title="Remover avaliação"
                                     >
                                       <Trash2 className="w-3.5 h-3.5" />
@@ -1129,13 +1002,15 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                               </div>
 
                               <p className="text-stone-700 leading-relaxed">
-                                <strong className="text-stone-900 font-semibold">Parecer Docente:</strong> {ev.feedbackComment}
+                                <strong className="text-stone-900 font-semibold">Parecer:</strong> {ev.feedbackComment}
                               </p>
 
                               {ev.suggestedAction && (
-                                <div className="p-2 bg-emerald-50/80 border border-emerald-200 rounded-lg text-emerald-950 text-[11px] flex items-center space-x-1.5">
-                                  <Sparkles className="w-3.5 h-3.5 text-emerald-800 shrink-0" />
-                                  <span><strong>Recomendação de Estudo:</strong> {ev.suggestedAction}</span>
+                                <div className="p-2 bg-white border border-stone-200 rounded-lg text-stone-700 text-[11px] flex items-center space-x-1.5">
+                                  <CheckCircle className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                                  <span>
+                                    <strong className="text-stone-900">Recomendação:</strong> {ev.suggestedAction}
+                                  </span>
                                 </div>
                               )}
                             </div>
@@ -1152,56 +1027,56 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
       )}
 
       {/* ============================================================ */}
-      {/* 1. UPLOAD HUB: CARREGAMENTO RÁPIDO (SEM FORMULÁRIOS LONGOS) */}
+      {/* 1. UPLOAD HUB: CARREGAMENTO RÁPIDO */}
       {/* ============================================================ */}
       {activeTab === 'upload_hub' && (
-        <div className="bg-white p-6 sm:p-8 rounded-2xl border border-stone-200 shadow-2xs space-y-6">
-          
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-stone-100 pb-5">
+        <div className="bg-white p-5 sm:p-7 rounded-2xl border border-stone-200 shadow-2xs space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-stone-200 pb-4">
             <div>
-              <div className="text-xs text-stone-500 uppercase tracking-wider font-semibold">Publicação Direta</div>
-              <h2 className="text-xl sm:text-2xl font-serif font-bold text-stone-900">
+              <div className="text-[11px] text-emerald-800 uppercase tracking-wider font-bold">
+                Publicação Directa
+              </div>
+              <h2 className="font-serif text-xl sm:text-2xl font-bold text-stone-900">
                 Carregar Arquivo de Conteúdo
               </h2>
-              <p className="text-xs sm:text-sm text-stone-600 mt-0.5">
-                Sem formulários extensos: anexe o arquivo (PDF, vídeo ou documento), informe o <strong>tema</strong> e a <strong>disciplina</strong>.
+              <p className="text-xs text-stone-600 mt-0.5">
+                Anexe o ficheiro (PDF ou vídeo), defina o tema e seleccione a disciplina.
               </p>
             </div>
 
-            {/* Category Selector Buttons */}
-            <div className="inline-flex p-1 bg-stone-100 rounded-xl space-x-1 text-xs shrink-0 self-start sm:self-auto">
+            <div className="inline-flex p-1 bg-stone-100 rounded-xl border border-stone-200 space-x-1 text-xs shrink-0 self-start sm:self-auto">
               <button
                 type="button"
                 onClick={() => setUploadCategory('exam')}
-                className={`px-3 py-1.5 rounded-lg font-semibold transition flex items-center space-x-1.5 ${
+                className={`px-3.5 py-2 rounded-lg font-semibold transition flex items-center space-x-1.5 cursor-pointer ${
                   uploadCategory === 'exam'
-                    ? 'bg-white text-emerald-900 shadow-xs'
+                    ? 'bg-emerald-850 text-white shadow-xs'
                     : 'text-stone-600 hover:text-stone-900'
                 }`}
               >
                 <FileText className="w-3.5 h-3.5" />
-                <span>Exame Oficial</span>
+                <span>Exame</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setUploadCategory('manual')}
-                className={`px-3 py-1.5 rounded-lg font-semibold transition flex items-center space-x-1.5 ${
+                className={`px-3.5 py-2 rounded-lg font-semibold transition flex items-center space-x-1.5 cursor-pointer ${
                   uploadCategory === 'manual'
-                    ? 'bg-white text-emerald-900 shadow-xs'
+                    ? 'bg-emerald-850 text-white shadow-xs'
                     : 'text-stone-600 hover:text-stone-900'
                 }`}
               >
                 <BookOpen className="w-3.5 h-3.5" />
-                <span>Manual Teórico</span>
+                <span>Manual</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setUploadCategory('video')}
-                className={`px-3 py-1.5 rounded-lg font-semibold transition flex items-center space-x-1.5 ${
+                className={`px-3.5 py-2 rounded-lg font-semibold transition flex items-center space-x-1.5 cursor-pointer ${
                   uploadCategory === 'video'
-                    ? 'bg-white text-emerald-900 shadow-xs'
+                    ? 'bg-emerald-850 text-white shadow-xs'
                     : 'text-stone-600 hover:text-stone-900'
                 }`}
               >
@@ -1211,14 +1086,21 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
             </div>
           </div>
 
-          <form onSubmit={handlePublish} className="space-y-6">
-            
+          <form onSubmit={handlePublish} className="space-y-5">
             {/* STEP 1: DRAG & DROP FILE ZONE */}
             <div className="space-y-2">
               <label className="text-xs font-bold text-stone-800 flex items-center justify-between">
-                <span>1. Carregar Arquivo {uploadCategory === 'exam' ? 'do Exame (PDF ou Documento)' : uploadCategory === 'manual' ? 'do Manual (PDF ou Documento)' : 'da Vídeo Aula (Vídeo MP4 ou link)'} *</span>
+                <span>
+                  1. Ficheiro{' '}
+                  {uploadCategory === 'exam'
+                    ? 'do Exame (PDF ou Documento)'
+                    : uploadCategory === 'manual'
+                    ? 'do Manual (PDF ou Documento)'
+                    : 'da Vídeo Aula (MP4 ou WebM)'}{' '}
+                  *
+                </span>
                 <span className="text-[11px] font-normal text-stone-500">
-                  {uploadCategory === 'video' ? 'Formatos: MP4, WebM, MKV' : 'Formatos: PDF, DOCX, TXT, Imagens'}
+                  {uploadCategory === 'video' ? 'MP4, WebM, MKV' : 'PDF, DOCX, TXT, Imagens'}
                 </span>
               </label>
 
@@ -1238,41 +1120,38 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                   onClick={() => fileInputRef.current?.click()}
                   className={`border-2 border-dashed rounded-2xl p-8 text-center cursor-pointer transition ${
                     isDragging
-                      ? 'border-emerald-600 bg-emerald-50'
-                      : 'border-stone-300 hover:border-emerald-700 bg-stone-50/60 hover:bg-stone-50'
+                      ? 'border-emerald-700 bg-emerald-50'
+                      : 'border-stone-300 hover:border-emerald-700 bg-stone-50 hover:bg-stone-100/60'
                   }`}
                 >
-                  <div className="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-800 flex items-center justify-center mx-auto mb-3 shadow-2xs">
-                    <UploadCloud className="w-7 h-7" />
+                  <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-800 border border-emerald-200 flex items-center justify-center mx-auto mb-3">
+                    <UploadCloud className="w-6 h-6" />
                   </div>
-                  <h4 className="font-serif font-bold text-stone-900 text-sm sm:text-base">
-                    Clique para selecionar ou arraste o arquivo aqui
+                  <h4 className="font-bold text-stone-900 text-sm">
+                    Clique para seleccionar ou arraste o ficheiro aqui
                   </h4>
                   <p className="text-xs text-stone-500 mt-1 max-w-sm mx-auto">
-                    {uploadCategory === 'exam' && 'Anexe a prova oficial digitalizada da universidade.'}
+                    {uploadCategory === 'exam' && 'Anexe o enunciado oficial digitalizado da universidade.'}
                     {uploadCategory === 'manual' && 'Anexe a apostila, resumo ou guia teórico em PDF.'}
                     {uploadCategory === 'video' && 'Anexe a gravação em vídeo da resolução comentada.'}
                   </p>
-                  <div className="mt-4 inline-flex items-center space-x-1.5 px-3 py-1.5 bg-white border border-stone-200 text-stone-700 rounded-lg text-xs font-semibold shadow-2xs">
-                    <span>Selecionar arquivo do computador</span>
-                  </div>
                 </div>
               ) : (
-                <div className="p-4 bg-emerald-50/80 border border-emerald-300 rounded-xl flex items-center justify-between">
-                  <div className="flex items-center space-x-3">
-                    <div className="w-10 h-10 rounded-lg bg-emerald-700 text-white flex items-center justify-center shrink-0">
+                <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between gap-3">
+                  <div className="flex items-center space-x-3 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-emerald-850 text-amber-300 flex items-center justify-center shrink-0">
                       {uploadCategory === 'video' ? <Film className="w-5 h-5" /> : <File className="w-5 h-5" />}
                     </div>
-                    <div>
-                      <div className="font-bold text-xs sm:text-sm text-stone-900 truncate max-w-xs sm:max-w-md">
+                    <div className="min-w-0">
+                      <div className="font-bold text-xs sm:text-sm text-stone-900 truncate">
                         {selectedFile.name}
                       </div>
-                      <div className="text-[11px] text-stone-500 flex items-center space-x-2">
-                        <span>{formatFileSize(selectedFile.size)}</span>
+                      <div className="text-[11px] text-stone-600 flex items-center space-x-2">
+                        <span className="font-mono">{formatFileSize(selectedFile.size)}</span>
                         <span>·</span>
                         <span className="text-emerald-800 font-semibold flex items-center space-x-1">
                           <Check className="w-3 h-3" />
-                          <span>Arquivo carregado com sucesso</span>
+                          <span>Pronto para publicar</span>
                         </span>
                       </div>
                     </div>
@@ -1281,8 +1160,8 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                   <button
                     type="button"
                     onClick={clearSelectedFile}
-                    className="p-1.5 text-stone-400 hover:text-rose-600 rounded-lg hover:bg-white transition"
-                    title="Remover arquivo"
+                    className="p-2 text-stone-500 hover:text-rose-700 rounded-lg hover:bg-white transition cursor-pointer"
+                    title="Remover ficheiro"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -1292,8 +1171,6 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
 
             {/* STEP 2 & 3: TEMA E DISCIPLINA */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              
-              {/* Tema */}
               <div className="space-y-1">
                 <label className="text-xs font-bold text-stone-800">
                   2. Tema {uploadCategory === 'exam' ? 'do Exame' : uploadCategory === 'manual' ? 'do Manual' : 'da Vídeo Aula'} *
@@ -1302,77 +1179,71 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                   type="text"
                   required
                   placeholder={
-                    uploadCategory === 'exam' 
+                    uploadCategory === 'exam'
                       ? 'Ex: Exame de Admissão de Matemática UEM 2026'
                       : uploadCategory === 'manual'
-                      ? 'Ex: Manual de Ondas, Óptica e Eletricidade'
+                      ? 'Ex: Manual de Ondas, Óptica e Electricidade'
                       : 'Ex: Resolução Comentada de Geometria Espacial'
                   }
                   value={contentTheme}
                   onChange={(e) => setContentTheme(e.target.value)}
-                  className="w-full text-xs p-3 border border-stone-300 rounded-xl focus:outline-hidden focus:border-emerald-800 focus:ring-1 focus:ring-emerald-800 bg-white"
+                  className="w-full text-xs px-3.5 py-2.5 border border-stone-300 rounded-xl focus:outline-hidden focus:border-emerald-700 bg-white text-stone-900"
                 />
-                <span className="text-[10px] text-stone-400">
-                  Título ou descrição temático que identifica o material para os alunos.
-                </span>
               </div>
 
-              {/* Disciplina */}
               <div className="space-y-1">
-                <label className="text-xs font-bold text-stone-800">
-                  3. Disciplina *
-                </label>
+                <label className="text-xs font-bold text-stone-800">3. Disciplina *</label>
                 <select
                   value={contentSubject}
                   onChange={(e) => setContentSubject(e.target.value)}
-                  className="w-full text-xs p-3 border border-stone-300 rounded-xl bg-white focus:outline-hidden focus:border-emerald-800 focus:ring-1 focus:ring-emerald-800 font-medium"
+                  className="w-full text-xs px-3.5 py-2.5 border border-stone-300 rounded-xl bg-white text-stone-900 focus:outline-hidden focus:border-emerald-700 font-medium"
                 >
-                  {subjectsList.map(s => (
-                    <option key={s} value={s}>{s}</option>
+                  {subjectsList.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
                   ))}
                 </select>
-                <span className="text-[10px] text-stone-400">
-                  Área do conhecimento à qual o arquivo pertence.
-                </span>
               </div>
-
             </div>
 
-            {/* Optional Fast University for Exams */}
             {uploadCategory === 'exam' && (
-              <div className="p-3 bg-stone-50 rounded-xl border border-stone-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                <span className="text-stone-700 font-medium">Universidade de Destino:</span>
+              <div className="p-3.5 bg-stone-50 rounded-xl border border-stone-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                <span className="text-stone-700 font-semibold">Universidade de Destino:</span>
                 <select
                   value={examUniCode}
                   onChange={(e) => setExamUniCode(e.target.value as any)}
-                  className="text-xs p-2 border border-stone-300 rounded-lg bg-white"
+                  className="text-xs px-3 py-2 border border-stone-300 rounded-xl bg-white text-stone-900"
                 >
-                  {UNIVERSITIES.map(u => (
-                    <option key={u.code} value={u.code}>{u.code} - {u.name}</option>
+                  {UNIVERSITIES.map((u) => (
+                    <option key={u.code} value={u.code}>
+                      {u.code} - {u.name}
+                    </option>
                   ))}
                 </select>
               </div>
             )}
 
-            {/* Submit Action Button */}
             <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-stone-100">
               <span className="text-[11px] text-stone-500">
-                O arquivo ficará imediatamente disponível para todos os alunos na respetiva secção.
+                O conteúdo ficará disponível para os estudantes na respectiva secção.
               </span>
 
               <button
                 type="submit"
-                className="px-6 py-3 bg-emerald-850 hover:bg-emerald-950 text-white font-bold text-xs rounded-xl shadow-xs transition flex items-center justify-center space-x-2"
+                className="px-6 py-2.5 bg-emerald-850 hover:bg-emerald-950 text-white font-semibold text-xs rounded-xl transition flex items-center justify-center space-x-2 shadow-sm cursor-pointer"
               >
-                <CheckCircle className="w-4 h-4 text-emerald-300" />
+                <CheckCircle className="w-4 h-4 text-amber-300" />
                 <span>
-                  {uploadCategory === 'exam' ? 'Publicar Exame Imediatamente' : uploadCategory === 'manual' ? 'Publicar Manual Imediatamente' : 'Publicar Vídeo Aula Imediatamente'}
+                  {uploadCategory === 'exam'
+                    ? 'Publicar Exame'
+                    : uploadCategory === 'manual'
+                    ? 'Publicar Manual'
+                    : 'Publicar Vídeo Aula'}
                 </span>
               </button>
             </div>
-
           </form>
-
         </div>
       )}
 
@@ -1380,33 +1251,41 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
       {/* 1B. BANCO DE QUESTÕES (CRIAR & EDITAR PERGUNTAS PRÓPRIAS) */}
       {/* ============================================================ */}
       {activeTab === 'questions' && (
-        <div className="space-y-6">
+        <div className="space-y-5">
           {!canManageQuestions ? (
             <div className="bg-amber-50 border border-amber-200 rounded-2xl p-6 text-center space-y-2">
-              <Lock className="w-7 h-7 text-amber-700 mx-auto" />
+              <Lock className="w-6 h-6 text-amber-700 mx-auto" />
               <h3 className="font-serif font-bold text-base text-stone-900">Permissão Desactivada</h3>
               <p className="text-xs text-stone-600">
-                A administração desactivou temporariamente a permissão de criar e editar perguntas para a sua conta.
+                A administração desactivou temporariamente a permissão de gerir questões para a sua conta.
               </p>
             </div>
           ) : myExams.length === 0 ? (
             <div className="bg-white p-8 rounded-2xl border border-stone-200 text-center space-y-3">
-              <FileText className="w-8 h-8 text-amber-700 mx-auto" />
-              <h3 className="font-serif font-bold text-base text-stone-900">Crie primeiro um Exame para adicionar questões</h3>
+              <FileText className="w-8 h-8 text-stone-400 mx-auto" />
+              <h3 className="font-serif font-bold text-base text-stone-900">
+                Crie primeiro um exame para adicionar questões
+              </h3>
               <p className="text-xs text-stone-500">
-                Cada questão pertence a um exame oficial criado por si.
+                Cada questão interactiva pertence a um exame oficial criado por si.
               </p>
               <button
                 type="button"
-                onClick={() => { setUploadCategory('exam'); setActiveTab('upload_hub'); }}
-                className="px-4 py-2 bg-emerald-850 text-white rounded-xl text-xs font-bold cursor-pointer"
+                onClick={() => {
+                  setUploadCategory('exam');
+                  setActiveTab('upload_hub');
+                }}
+                className="px-5 py-2.5 bg-emerald-850 hover:bg-emerald-950 text-white rounded-xl text-xs font-semibold cursor-pointer"
               >
                 Criar Novo Exame
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <form onSubmit={handleSaveQuestion} className="bg-white p-6 rounded-2xl border border-stone-200 shadow-2xs space-y-4">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              <form
+                onSubmit={handleSaveQuestion}
+                className="bg-white p-5 sm:p-6 rounded-2xl border border-stone-200 shadow-2xs space-y-4"
+              >
                 <div className="flex items-center justify-between border-b border-stone-100 pb-3">
                   <h3 className="font-serif font-bold text-lg text-stone-900">
                     {editingQuestionId ? 'Editar Questão' : 'Nova Questão de Exame'}
@@ -1436,9 +1315,9 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                   <select
                     value={effectiveQuestionExam?.id || ''}
                     onChange={(e) => setQExamId(e.target.value)}
-                    className="w-full text-xs p-2.5 border border-stone-300 rounded-xl bg-white"
+                    className="w-full text-xs px-3 py-2 border border-stone-300 rounded-xl bg-white text-stone-900"
                   >
-                    {myExams.map(ex => (
+                    {myExams.map((ex) => (
                       <option key={ex.id} value={ex.id}>
                         {ex.title} ({ex.subject} · {ex.universityCode})
                       </option>
@@ -1455,7 +1334,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                       placeholder="Ex: Funções Logarítmicas"
                       value={qTopic}
                       onChange={(e) => setQTopic(e.target.value)}
-                      className="w-full text-xs p-2.5 border border-stone-300 rounded-xl"
+                      className="w-full text-xs px-3 py-2 border border-stone-300 rounded-xl text-stone-900"
                     />
                   </div>
                   <div className="space-y-1">
@@ -1463,7 +1342,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                     <select
                       value={qDifficulty}
                       onChange={(e) => setQDifficulty(e.target.value as 'Fácil' | 'Médio' | 'Difícil')}
-                      className="w-full text-xs p-2.5 border border-stone-300 rounded-xl bg-white"
+                      className="w-full text-xs px-3 py-2 border border-stone-300 rounded-xl bg-white text-stone-900"
                     >
                       <option value="Fácil">Fácil</option>
                       <option value="Médio">Médio</option>
@@ -1480,15 +1359,43 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                     value={qStatement}
                     onChange={(e) => setQStatement(e.target.value)}
                     placeholder="Escreva o enunciado completo da questão..."
-                    className="w-full text-xs p-2.5 border border-stone-300 rounded-xl resize-none"
+                    className="w-full text-xs p-3 border border-stone-300 rounded-xl resize-none text-stone-900 font-serif"
                   />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <input type="text" required placeholder="Opção A *" value={qOptA} onChange={(e) => setQOptA(e.target.value)} className="text-xs p-2 border border-stone-300 rounded-lg" />
-                  <input type="text" required placeholder="Opção B *" value={qOptB} onChange={(e) => setQOptB(e.target.value)} className="text-xs p-2 border border-stone-300 rounded-lg" />
-                  <input type="text" required placeholder="Opção C *" value={qOptC} onChange={(e) => setQOptC(e.target.value)} className="text-xs p-2 border border-stone-300 rounded-lg" />
-                  <input type="text" required placeholder="Opção D *" value={qOptD} onChange={(e) => setQOptD(e.target.value)} className="text-xs p-2 border border-stone-300 rounded-lg" />
+                  <input
+                    type="text"
+                    required
+                    placeholder="Opção A *"
+                    value={qOptA}
+                    onChange={(e) => setQOptA(e.target.value)}
+                    className="text-xs px-3 py-2 border border-stone-300 rounded-xl text-stone-900"
+                  />
+                  <input
+                    type="text"
+                    required
+                    placeholder="Opção B *"
+                    value={qOptB}
+                    onChange={(e) => setQOptB(e.target.value)}
+                    className="text-xs px-3 py-2 border border-stone-300 rounded-xl text-stone-900"
+                  />
+                  <input
+                    type="text"
+                    required
+                    placeholder="Opção C *"
+                    value={qOptC}
+                    onChange={(e) => setQOptC(e.target.value)}
+                    className="text-xs px-3 py-2 border border-stone-300 rounded-xl text-stone-900"
+                  />
+                  <input
+                    type="text"
+                    required
+                    placeholder="Opção D *"
+                    value={qOptD}
+                    onChange={(e) => setQOptD(e.target.value)}
+                    className="text-xs px-3 py-2 border border-stone-300 rounded-xl text-stone-900"
+                  />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1497,7 +1404,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                     <select
                       value={qCorrect}
                       onChange={(e) => setQCorrect(e.target.value as 'A' | 'B' | 'C' | 'D')}
-                      className="w-full text-xs p-2.5 border border-stone-300 rounded-xl bg-white font-bold"
+                      className="w-full text-xs px-3 py-2 border border-stone-300 rounded-xl bg-white font-semibold text-stone-900"
                     >
                       <option value="A">Alternativa A</option>
                       <option value="B">Alternativa B</option>
@@ -1512,31 +1419,31 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                       value={qStudyTip}
                       onChange={(e) => setQStudyTip(e.target.value)}
                       placeholder="Ex: Rever regra do produto"
-                      className="w-full text-xs p-2.5 border border-stone-300 rounded-xl"
+                      className="w-full text-xs px-3 py-2 border border-stone-300 rounded-xl text-stone-900"
                     />
                   </div>
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-stone-800">Resolução / Explicação Comentada</label>
+                  <label className="text-xs font-bold text-stone-800">Resolução Comentada</label>
                   <textarea
                     rows={2}
                     value={qExplanation}
                     onChange={(e) => setQExplanation(e.target.value)}
                     placeholder="Explique passo a passo por que a opção está correcta..."
-                    className="w-full text-xs p-2.5 border border-stone-300 rounded-xl resize-none"
+                    className="w-full text-xs p-3 border border-stone-300 rounded-xl resize-none text-stone-900"
                   />
                 </div>
 
                 <button
                   type="submit"
-                  className="w-full py-2.5 bg-emerald-850 hover:bg-emerald-950 text-white rounded-xl text-xs font-bold cursor-pointer"
+                  className="w-full py-2.5 bg-emerald-850 hover:bg-emerald-950 text-white rounded-xl text-xs font-semibold shadow-sm cursor-pointer"
                 >
                   {editingQuestionId ? 'Guardar Alterações da Questão' : 'Adicionar Questão ao Exame'}
                 </button>
               </form>
 
-              <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-2xs space-y-4">
+              <div className="bg-white p-5 sm:p-6 rounded-2xl border border-stone-200 shadow-2xs space-y-4">
                 <div className="flex items-center justify-between border-b border-stone-100 pb-3">
                   <h3 className="font-serif font-bold text-lg text-stone-900">
                     Questões em "{effectiveQuestionExam?.title}" ({effectiveQuestionExam?.questions.length || 0})
@@ -1548,14 +1455,14 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                     Nenhuma questão interactiva registada neste exame ainda.
                   </div>
                 ) : (
-                  <div className="space-y-3 max-h-[520px] overflow-y-auto pr-1">
+                  <div className="space-y-2.5 max-h-[540px] overflow-y-auto pr-1">
                     {effectiveQuestionExam.questions.map((q, idx) => (
-                      <div key={q.id} className="p-3.5 rounded-xl border border-stone-200 bg-stone-50/70 space-y-2 text-xs">
+                      <div key={q.id} className="p-3.5 rounded-xl border border-stone-200 bg-stone-50 space-y-1.5 text-xs">
                         <div className="flex items-center justify-between">
                           <span className="font-bold text-emerald-900">
                             Q{idx + 1} · {q.topic} ({q.difficulty})
                           </span>
-                          <div className="flex items-center space-x-1.5">
+                          <div className="flex items-center space-x-1">
                             <button
                               type="button"
                               onClick={() => {
@@ -1563,15 +1470,15 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                                 setQTopic(q.topic);
                                 setQDifficulty(q.difficulty);
                                 setQStatement(q.statement);
-                                setQOptA(q.options.find(o => o.key === 'A')?.text || '');
-                                setQOptB(q.options.find(o => o.key === 'B')?.text || '');
-                                setQOptC(q.options.find(o => o.key === 'C')?.text || '');
-                                setQOptD(q.options.find(o => o.key === 'D')?.text || '');
+                                setQOptA(q.options.find((o) => o.key === 'A')?.text || '');
+                                setQOptB(q.options.find((o) => o.key === 'B')?.text || '');
+                                setQOptC(q.options.find((o) => o.key === 'C')?.text || '');
+                                setQOptD(q.options.find((o) => o.key === 'D')?.text || '');
                                 setQCorrect(q.correctOption);
                                 setQExplanation(q.explanation?.summary || '');
                                 setQStudyTip(q.explanation?.keyFormulaOrConcept || '');
                               }}
-                              className="p-1 text-stone-600 hover:text-emerald-800 cursor-pointer"
+                              className="p-1.5 text-stone-600 hover:text-emerald-800 cursor-pointer"
                               title="Editar questão"
                             >
                               <Edit className="w-3.5 h-3.5" />
@@ -1579,15 +1486,15 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                             <button
                               type="button"
                               onClick={() => handleDeleteQuestion(effectiveQuestionExam, q.id)}
-                              className="p-1 text-stone-500 hover:text-rose-700 cursor-pointer"
+                              className="p-1.5 text-stone-500 hover:text-rose-700 cursor-pointer"
                               title="Remover questão"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           </div>
                         </div>
-                        <p className="text-stone-800 font-medium">{q.statement}</p>
-                        <div className="text-[11px] text-emerald-800 font-mono">
+                        <p className="text-stone-800 font-serif">{q.statement}</p>
+                        <div className="text-[11px] text-emerald-800 font-mono font-semibold">
                           Correcta: {q.correctOption}
                         </div>
                       </div>
@@ -1605,79 +1512,73 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
       {/* ============================================================ */}
       {activeTab === 'exams' && (
         <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <div className="text-xs text-stone-500 uppercase tracking-wider font-semibold">Repositório de Avaliações Próprias</div>
-              <h2 className="text-xl sm:text-2xl font-serif font-bold text-stone-900">Meus Exames Cadastrados ({myExams.length})</h2>
-              <p className="text-xs sm:text-sm text-stone-600">
-                Apenas os exames introduzidos por si ({teacher.name}) são exibidos aqui.
+              <div className="text-[11px] text-emerald-800 uppercase tracking-wider font-bold">
+                Repositório Próprio
+              </div>
+              <h2 className="font-serif text-xl sm:text-2xl font-bold text-stone-900">
+                Meus Exames Cadastrados ({myExams.length})
+              </h2>
+              <p className="text-xs text-stone-600">
+                Apenas os exames introduzidos por si são listados aqui.
               </p>
             </div>
 
             <button
+              type="button"
               onClick={() => {
                 setUploadCategory('exam');
                 setActiveTab('upload_hub');
               }}
-              className="px-4 py-2 bg-emerald-850 hover:bg-emerald-950 text-white font-bold text-xs rounded-xl shadow-xs transition flex items-center space-x-2 shrink-0 self-start sm:self-auto"
+              className="px-4 py-2.5 bg-emerald-850 hover:bg-emerald-950 text-white font-semibold text-xs rounded-xl transition flex items-center space-x-2 shrink-0 self-start sm:self-auto shadow-sm cursor-pointer"
             >
-              <UploadCloud className="w-4 h-4" />
-              <span>+ Carregar Novo Exame</span>
+              <UploadCloud className="w-4 h-4 text-amber-300" />
+              <span>Carregar Novo Exame</span>
             </button>
           </div>
 
           {myExams.length === 0 ? (
-            <div className="bg-white p-8 sm:p-12 rounded-2xl border border-stone-200 text-center space-y-3 shadow-2xs">
-              <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-800 flex items-center justify-center mx-auto">
+            <div className="bg-white p-8 rounded-2xl border border-stone-200 text-center space-y-3">
+              <div className="w-12 h-12 rounded-2xl bg-stone-100 text-stone-500 flex items-center justify-center mx-auto border border-stone-200">
                 <FileText className="w-6 h-6" />
               </div>
               <h3 className="font-serif font-bold text-base text-stone-900">
                 Nenhum exame cadastrado por si ainda
               </h3>
-              <p className="text-xs text-stone-500 max-w-md mx-auto">
-                Para garantir total confidencialidade, os exames cadastrados por outros professores não são exibidos na sua conta. Clique no botão abaixo para carregar seu arquivo com tema e disciplina.
+              <p className="text-xs text-stone-500 max-w-md mx-auto leading-relaxed">
+                Cada docente gere o seu próprio repositório. Carregue um ficheiro com tema e disciplina para publicar.
               </p>
-              <button
-                onClick={() => {
-                  setUploadCategory('exam');
-                  setActiveTab('upload_hub');
-                }}
-                className="mt-2 inline-flex items-center space-x-2 px-4 py-2 bg-emerald-850 hover:bg-emerald-950 text-white rounded-xl text-xs font-bold transition shadow-xs"
-              >
-                <UploadCloud className="w-4 h-4" />
-                <span>Carregar Meu Primeiro Exame</span>
-              </button>
             </div>
           ) : (
-            <div className="bg-white rounded-2xl border border-stone-200 overflow-hidden shadow-2xs divide-y divide-stone-200">
+            <div className="bg-white rounded-2xl border border-stone-200 shadow-2xs overflow-hidden divide-y divide-stone-200">
               {myExams.map((exam) => (
-                <div key={exam.id} className="p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-stone-50/60 transition">
-                  <div className="space-y-1.5 max-w-2xl">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="bg-emerald-100 text-emerald-900 font-bold px-2 py-0.5 rounded text-[11px]">
-                        {exam.universityCode}
-                      </span>
-                      <span className="bg-stone-100 text-stone-700 font-medium px-2 py-0.5 rounded text-[11px]">
-                        {exam.subject}
-                      </span>
-                      <span className="text-xs font-serif font-semibold text-stone-500">
-                        Ano: {exam.year}
-                      </span>
+                <div
+                  key={exam.id}
+                  className="p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-stone-50 transition"
+                >
+                  <div className="space-y-1 max-w-2xl">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-stone-500">
+                      <span className="font-mono font-bold text-emerald-900">{exam.universityCode}</span>
+                      <span>·</span>
+                      <span className="font-semibold text-stone-700">{exam.subject}</span>
+                      <span>·</span>
+                      <span className="font-mono tabular-nums">{exam.year}</span>
                       {exam.fileMeta && (
-                        <span className="bg-amber-100 text-amber-900 text-[10px] font-bold px-2 py-0.5 rounded flex items-center space-x-1">
-                          <File className="w-3 h-3" />
-                          <span>Arquivo: {exam.fileMeta.name} ({exam.fileMeta.size})</span>
-                        </span>
+                        <>
+                          <span>·</span>
+                          <span className="inline-flex items-center space-x-1 text-stone-600 font-mono text-[11px]">
+                            <File className="w-3 h-3 text-emerald-800" />
+                            <span>
+                              {exam.fileMeta.name} ({exam.fileMeta.size})
+                            </span>
+                          </span>
+                        </>
                       )}
                     </div>
 
-                    <h4 className="font-serif font-bold text-stone-900 text-sm sm:text-base">
-                      {exam.title}
-                    </h4>
-
-                    <p className="text-xs text-stone-500 line-clamp-1">
-                      {exam.description}
-                    </p>
+                    <h4 className="font-serif font-bold text-stone-900 text-base">{exam.title}</h4>
+                    <p className="text-xs text-stone-500 line-clamp-1">{exam.description}</p>
                   </div>
 
                   <div className="flex items-center space-x-2 shrink-0">
@@ -1686,7 +1587,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                         href={sanitizeSafeUrl(exam.fileMeta?.url)}
                         download={exam.fileMeta?.name}
                         rel="noopener noreferrer"
-                        className="px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-100 rounded-lg border border-stone-200 transition flex items-center space-x-1"
+                        className="px-3.5 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-100 rounded-xl border border-stone-300 transition flex items-center space-x-1"
                       >
                         <Download className="w-3.5 h-3.5" />
                         <span>Baixar</span>
@@ -1696,7 +1597,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                     <button
                       type="button"
                       onClick={() => setDeleteModal({ type: 'exam', id: exam.id, title: exam.title })}
-                      className="px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 rounded-lg border border-rose-200 transition flex items-center space-x-1"
+                      className="px-3.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 rounded-xl border border-rose-200 transition flex items-center space-x-1 cursor-pointer"
                       title="Eliminar exame"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -1715,72 +1616,70 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
       {/* ============================================================ */}
       {activeTab === 'manuals' && (
         <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <div className="text-xs text-stone-500 uppercase tracking-wider font-semibold">Biblioteca Teórica Própria</div>
-              <h2 className="text-xl sm:text-2xl font-serif font-bold text-stone-900">Meus Manuais Publicados ({myManuals.length})</h2>
-              <p className="text-xs sm:text-sm text-stone-600">
+              <div className="text-[11px] text-emerald-800 uppercase tracking-wider font-bold">
+                Biblioteca Teórica Própria
+              </div>
+              <h2 className="font-serif text-xl sm:text-2xl font-bold text-stone-900">
+                Meus Manuais Publicados ({myManuals.length})
+              </h2>
+              <p className="text-xs text-stone-600">
                 Apostilas e sínteses de estudo publicadas pelo seu perfil docente.
               </p>
             </div>
 
             <button
+              type="button"
               onClick={() => {
                 setUploadCategory('manual');
                 setActiveTab('upload_hub');
               }}
-              className="px-4 py-2 bg-emerald-850 hover:bg-emerald-950 text-white font-bold text-xs rounded-xl shadow-xs transition flex items-center space-x-2 shrink-0 self-start sm:self-auto"
+              className="px-4 py-2.5 bg-emerald-850 hover:bg-emerald-950 text-white font-semibold text-xs rounded-xl transition flex items-center space-x-2 shrink-0 self-start sm:self-auto shadow-sm cursor-pointer"
             >
-              <UploadCloud className="w-4 h-4" />
-              <span>+ Carregar Novo Manual</span>
+              <UploadCloud className="w-4 h-4 text-amber-300" />
+              <span>Carregar Novo Manual</span>
             </button>
           </div>
 
           {myManuals.length === 0 ? (
-            <div className="bg-white p-8 sm:p-12 rounded-2xl border border-stone-200 text-center space-y-3 shadow-2xs">
-              <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-800 flex items-center justify-center mx-auto">
+            <div className="bg-white p-8 rounded-2xl border border-stone-200 text-center space-y-2.5">
+              <div className="w-12 h-12 rounded-2xl bg-stone-100 text-stone-500 flex items-center justify-center mx-auto border border-stone-200">
                 <BookOpen className="w-6 h-6" />
               </div>
               <h3 className="font-serif font-bold text-base text-stone-900">
                 Nenhum manual publicado por si ainda
               </h3>
               <p className="text-xs text-stone-500 max-w-md mx-auto">
-                Manuais elaborados por outros professores não são partilhados no seu painel privado. Carregue um documento PDF ou guia de estudo para disponibilizar aos alunos.
+                Carregue um documento PDF ou guia teórico para disponibilizar aos estudantes.
               </p>
-              <button
-                onClick={() => {
-                  setUploadCategory('manual');
-                  setActiveTab('upload_hub');
-                }}
-                className="mt-2 inline-flex items-center space-x-2 px-4 py-2 bg-emerald-850 hover:bg-emerald-950 text-white rounded-xl text-xs font-bold transition shadow-xs"
-              >
-                <UploadCloud className="w-4 h-4" />
-                <span>Carregar Meu Primeiro Manual</span>
-              </button>
             </div>
           ) : (
-            <div className="bg-white rounded-2xl border border-stone-200 overflow-hidden shadow-2xs divide-y divide-stone-200">
+            <div className="bg-white rounded-2xl border border-stone-200 shadow-2xs overflow-hidden divide-y divide-stone-200">
               {myManuals.map((manual) => (
-                <div key={manual.id} className="p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-stone-50/60 transition">
-                  <div className="space-y-1.5 max-w-2xl">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="bg-amber-100 text-amber-900 font-bold px-2 py-0.5 rounded text-[11px]">
-                        {manual.subject}
-                      </span>
-                      <span className="text-xs text-stone-500 font-medium">
-                        Foco: {manual.universityFocus}
-                      </span>
+                <div
+                  key={manual.id}
+                  className="p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-stone-50 transition"
+                >
+                  <div className="space-y-1 max-w-2xl">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-stone-500">
+                      <span className="font-semibold text-emerald-900">{manual.subject}</span>
+                      <span>·</span>
+                      <span>{manual.universityFocus}</span>
                       {manual.fileMeta && (
-                        <span className="bg-stone-100 text-stone-800 text-[10px] font-bold px-2 py-0.5 rounded flex items-center space-x-1">
-                          <File className="w-3 h-3" />
-                          <span>Arquivo: {manual.fileMeta.name} ({manual.fileMeta.size})</span>
-                        </span>
+                        <>
+                          <span>·</span>
+                          <span className="inline-flex items-center space-x-1 font-mono text-[11px]">
+                            <File className="w-3 h-3 text-emerald-800" />
+                            <span>
+                              {manual.fileMeta.name} ({manual.fileMeta.size})
+                            </span>
+                          </span>
+                        </>
                       )}
                     </div>
 
-                    <h4 className="font-serif font-bold text-stone-900 text-sm sm:text-base">
-                      {manual.title}
-                    </h4>
+                    <h4 className="font-serif font-bold text-stone-900 text-base">{manual.title}</h4>
                   </div>
 
                   <div className="flex items-center space-x-2 shrink-0">
@@ -1789,7 +1688,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                         href={sanitizeSafeUrl(manual.fileMeta?.url)}
                         download={manual.fileMeta?.name}
                         rel="noopener noreferrer"
-                        className="px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-100 rounded-lg border border-stone-200 transition flex items-center space-x-1"
+                        className="px-3.5 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-100 rounded-xl border border-stone-300 transition flex items-center space-x-1"
                       >
                         <Download className="w-3.5 h-3.5" />
                         <span>Baixar</span>
@@ -1799,7 +1698,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                     <button
                       type="button"
                       onClick={() => setDeleteModal({ type: 'manual', id: manual.id, title: manual.title })}
-                      className="px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 rounded-lg border border-rose-200 transition flex items-center space-x-1"
+                      className="px-3.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 rounded-xl border border-rose-200 transition flex items-center space-x-1 cursor-pointer"
                       title="Eliminar manual"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -1818,79 +1717,79 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
       {/* ============================================================ */}
       {activeTab === 'videos' && (
         <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <div className="text-xs text-stone-500 uppercase tracking-wider font-semibold">Videoteca Acadêmica Própria</div>
-              <h2 className="text-xl sm:text-2xl font-serif font-bold text-stone-900">Minhas Vídeo Aulas ({myVideos.length})</h2>
-              <p className="text-xs sm:text-sm text-stone-600">
-                Aulas e resoluções multimídia ministradas pelo seu perfil ({teacher.name}).
+              <div className="text-[11px] text-emerald-800 uppercase tracking-wider font-bold">
+                Videoteca Académica Própria
+              </div>
+              <h2 className="font-serif text-xl sm:text-2xl font-bold text-stone-900">
+                Minhas Vídeo Aulas ({myVideos.length})
+              </h2>
+              <p className="text-xs text-stone-600">
+                Aulas e resoluções multimédia ministradas pelo seu perfil.
               </p>
             </div>
 
             <button
+              type="button"
               onClick={() => {
                 setUploadCategory('video');
                 setActiveTab('upload_hub');
               }}
-              className="px-4 py-2 bg-emerald-850 hover:bg-emerald-950 text-white font-bold text-xs rounded-xl shadow-xs transition flex items-center space-x-2 shrink-0 self-start sm:self-auto"
+              className="px-4 py-2.5 bg-emerald-850 hover:bg-emerald-950 text-white font-semibold text-xs rounded-xl transition flex items-center space-x-2 shrink-0 self-start sm:self-auto shadow-sm cursor-pointer"
             >
-              <UploadCloud className="w-4 h-4" />
-              <span>+ Carregar Nova Vídeo Aula</span>
+              <UploadCloud className="w-4 h-4 text-amber-300" />
+              <span>Carregar Vídeo Aula</span>
             </button>
           </div>
 
           {myVideos.length === 0 ? (
-            <div className="bg-white p-8 sm:p-12 rounded-2xl border border-stone-200 text-center space-y-3 shadow-2xs">
-              <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-800 flex items-center justify-center mx-auto">
+            <div className="bg-white p-8 rounded-2xl border border-stone-200 text-center space-y-2.5">
+              <div className="w-12 h-12 rounded-2xl bg-stone-100 text-stone-500 flex items-center justify-center mx-auto border border-stone-200">
                 <Video className="w-6 h-6" />
               </div>
               <h3 className="font-serif font-bold text-base text-stone-900">
                 Nenhuma vídeo aula cadastrada por si ainda
               </h3>
               <p className="text-xs text-stone-500 max-w-md mx-auto">
-                Vídeo aulas enviadas por outros docentes não aparecem no seu painel privado. Anexe um arquivo de vídeo com tema e disciplina para começar.
+                Anexe um ficheiro de vídeo com tema e disciplina para publicar para os alunos.
               </p>
-              <button
-                onClick={() => {
-                  setUploadCategory('video');
-                  setActiveTab('upload_hub');
-                }}
-                className="mt-2 inline-flex items-center space-x-2 px-4 py-2 bg-emerald-850 hover:bg-emerald-950 text-white rounded-xl text-xs font-bold transition shadow-xs"
-              >
-                <UploadCloud className="w-4 h-4" />
-                <span>Carregar Minha Primeira Vídeo Aula</span>
-              </button>
             </div>
           ) : (
-            <div className="bg-white rounded-2xl border border-stone-200 overflow-hidden shadow-2xs divide-y divide-stone-200">
+            <div className="bg-white rounded-2xl border border-stone-200 shadow-2xs overflow-hidden divide-y divide-stone-200">
               {myVideos.map((video) => (
-                <div key={video.id} className="p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-stone-50/60 transition">
-                  <div className="space-y-1.5 max-w-2xl">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="bg-indigo-100 text-indigo-900 font-bold px-2 py-0.5 rounded text-[11px]">
-                        {video.subject}
-                      </span>
-                      <span className="text-xs text-stone-500 font-medium">
+                <div
+                  key={video.id}
+                  className="p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-stone-50 transition"
+                >
+                  <div className="space-y-1 max-w-2xl">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-stone-500">
+                      <span className="font-semibold text-emerald-900">{video.subject}</span>
+                      <span>·</span>
+                      <span>
                         {video.instructor} · {video.institution}
                       </span>
                       {video.fileMeta && (
-                        <span className="bg-stone-100 text-stone-800 text-[10px] font-bold px-2 py-0.5 rounded flex items-center space-x-1">
-                          <Film className="w-3 h-3" />
-                          <span>Arquivo: {video.fileMeta.name} ({video.fileMeta.size})</span>
-                        </span>
+                        <>
+                          <span>·</span>
+                          <span className="inline-flex items-center space-x-1 font-mono text-[11px]">
+                            <Film className="w-3 h-3 text-emerald-800" />
+                            <span>
+                              {video.fileMeta.name} ({video.fileMeta.size})
+                            </span>
+                          </span>
+                        </>
                       )}
                     </div>
 
-                    <h4 className="font-serif font-bold text-stone-900 text-sm sm:text-base">
-                      {video.title}
-                    </h4>
+                    <h4 className="font-serif font-bold text-stone-900 text-base">{video.title}</h4>
                   </div>
 
                   <div className="flex items-center space-x-2 shrink-0">
                     <button
                       type="button"
                       onClick={() => setDeleteModal({ type: 'video', id: video.id, title: video.title })}
-                      className="px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 rounded-lg border border-rose-200 transition flex items-center space-x-1"
+                      className="px-3.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 rounded-xl border border-rose-200 transition flex items-center space-x-1 cursor-pointer"
                       title="Eliminar vídeo aula"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -1910,37 +1809,41 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
       {deleteModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/60 backdrop-blur-xs animate-fade-in">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-stone-200 space-y-4">
-            <div className="w-12 h-12 rounded-full bg-rose-100 text-rose-700 flex items-center justify-center mx-auto">
+            <div className="w-12 h-12 rounded-2xl bg-rose-50 text-rose-700 border border-rose-200 flex items-center justify-center mx-auto">
               <AlertTriangle className="w-6 h-6" />
             </div>
 
             <div className="text-center space-y-2">
-              <h3 className="font-serif font-bold text-lg text-stone-900">
-                Confirmar Eliminação
-              </h3>
+              <h3 className="font-serif font-bold text-lg text-stone-900">Confirmar Eliminação</h3>
               <p className="text-xs text-stone-600 leading-relaxed">
-                Tem a certeza que deseja eliminar {deleteModal.type === 'exam' ? 'o exame' : deleteModal.type === 'manual' ? 'o manual' : 'a vídeo aula'}:
+                Tem a certeza que deseja eliminar{' '}
+                {deleteModal.type === 'exam'
+                  ? 'o exame'
+                  : deleteModal.type === 'manual'
+                  ? 'o manual'
+                  : 'a vídeo aula'}
+                :
               </p>
-              <div className="p-3 bg-stone-100 rounded-lg font-serif font-semibold text-xs text-stone-900">
+              <div className="p-3 bg-stone-50 border border-stone-200 rounded-xl font-semibold text-xs text-stone-900">
                 "{deleteModal.title}"
               </div>
-              <p className="text-[11px] text-rose-600 font-medium">
+              <p className="text-[11px] text-rose-700 font-medium">
                 Esta ação removerá o conteúdo permanentemente da plataforma.
               </p>
             </div>
 
-            <div className="flex space-x-3 pt-2">
+            <div className="flex space-x-3 pt-1">
               <button
                 type="button"
                 onClick={() => setDeleteModal(null)}
-                className="flex-1 py-2.5 border border-stone-300 rounded-xl text-xs font-semibold text-stone-700 hover:bg-stone-50 transition"
+                className="flex-1 py-2.5 border border-stone-300 rounded-xl text-xs font-semibold text-stone-700 hover:bg-stone-50 transition cursor-pointer"
               >
                 Cancelar
               </button>
               <button
                 type="button"
                 onClick={executeDelete}
-                className="flex-1 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold transition shadow-xs"
+                className="flex-1 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-semibold transition cursor-pointer"
               >
                 Eliminar Permanentemente
               </button>
@@ -1955,17 +1858,20 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
       {evaluatingStudent && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/60 backdrop-blur-xs animate-fade-in">
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-stone-200 space-y-4">
-            <div className="flex items-center justify-between border-b border-stone-100 pb-3">
+            <div className="flex items-center justify-between border-b border-stone-200 pb-3">
               <div>
-                <span className="text-[11px] text-stone-400 uppercase tracking-wider font-semibold">Avaliação Docente Oficial</span>
+                <span className="text-[11px] text-emerald-800 uppercase tracking-wider font-bold">
+                  Avaliação Docente Oficial
+                </span>
                 <h3 className="font-serif font-bold text-lg text-stone-900">
-                  Avaliar Desempenho de {evaluatingStudent.name}
+                  Avaliar {evaluatingStudent.name}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setEvaluatingStudent(null)}
-                className="text-stone-400 hover:text-stone-700 p-1 rounded-lg"
+                className="text-stone-400 hover:text-stone-700 p-1.5 rounded-lg cursor-pointer"
+                aria-label="Fechar modal"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1974,20 +1880,22 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
             <form onSubmit={handleSaveEvaluation} className="space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-stone-800">Disciplina da Avaliação *</label>
+                  <label className="text-xs font-bold text-stone-800">Disciplina *</label>
                   <select
                     value={evalSubject}
                     onChange={(e) => setEvalSubject(e.target.value)}
-                    className="w-full text-xs p-2.5 border border-stone-300 rounded-lg bg-white"
+                    className="w-full text-xs px-3 py-2 border border-stone-300 rounded-xl bg-white text-stone-900"
                   >
-                    {teacher.specialties.map(s => (
-                      <option key={s} value={s}>{s}</option>
+                    {teacher.specialties.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
                     ))}
                   </select>
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-stone-800">Nota Atribuída (0 a 20) *</label>
+                  <label className="text-xs font-bold text-stone-800">Nota (0 a 20) *</label>
                   <input
                     type="number"
                     step="0.5"
@@ -1996,7 +1904,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                     required
                     value={evalScore}
                     onChange={(e) => setEvalScore(Number(e.target.value))}
-                    className="w-full text-xs p-2.5 border border-stone-300 rounded-lg font-serif font-bold text-emerald-950"
+                    className="w-full text-xs px-3 py-2 border border-stone-300 rounded-xl font-mono font-bold text-stone-900"
                   />
                 </div>
               </div>
@@ -2006,7 +1914,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                 <select
                   value={evalQualitative}
                   onChange={(e) => setEvalQualitative(e.target.value as any)}
-                  className="w-full text-xs p-2.5 border border-stone-300 rounded-lg bg-white"
+                  className="w-full text-xs px-3 py-2 border border-stone-300 rounded-xl bg-white text-stone-900"
                 >
                   <option value="Excelente">Excelente (17.0 - 20.0)</option>
                   <option value="Bom">Bom (14.0 - 16.5)</option>
@@ -2017,25 +1925,25 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-bold text-stone-800">Parecer Pedagógico e Diagnóstico *</label>
+                <label className="text-xs font-bold text-stone-800">Parecer Pedagógico *</label>
                 <textarea
                   rows={3}
                   required
-                  placeholder="Ex: Demonstrou bom raciocínio analítico nas questões resolvidas, mas precisa de reforço no estudo do domínio de definições..."
+                  placeholder="Ex: Demonstrou bom raciocínio analítico, mas precisa reforçar estudo de domínio de definições..."
                   value={evalComment}
                   onChange={(e) => setEvalComment(e.target.value)}
-                  className="w-full text-xs p-2.5 border border-stone-300 rounded-lg resize-none"
+                  className="w-full text-xs p-3 border border-stone-300 rounded-xl resize-none text-stone-900"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-bold text-stone-800">Orientação / Recomendação Prática de Estudo</label>
+                <label className="text-xs font-bold text-stone-800">Recomendação Prática</label>
                 <input
                   type="text"
-                  placeholder="Ex: Rever capítulo 2 do Manual de Funções e refazer questões 5 e 6 da prova 2024"
+                  placeholder="Ex: Rever capítulo 2 do Manual e refazer questões 5 e 6 da prova 2024"
                   value={evalAction}
                   onChange={(e) => setEvalAction(e.target.value)}
-                  className="w-full text-xs p-2.5 border border-stone-300 rounded-lg"
+                  className="w-full text-xs px-3 py-2 border border-stone-300 rounded-xl text-stone-900"
                 />
               </div>
 
@@ -2043,15 +1951,15 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                 <button
                   type="button"
                   onClick={() => setEvaluatingStudent(null)}
-                  className="flex-1 py-2.5 border border-stone-300 rounded-xl text-xs font-semibold text-stone-700 hover:bg-stone-50"
+                  className="flex-1 py-2.5 border border-stone-300 rounded-xl text-xs font-semibold text-stone-700 hover:bg-stone-50 cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 py-2.5 bg-emerald-850 hover:bg-emerald-950 text-white rounded-xl text-xs font-bold shadow-xs flex items-center justify-center space-x-1.5"
+                  className="flex-1 py-2.5 bg-emerald-850 hover:bg-emerald-950 text-white rounded-xl text-xs font-semibold flex items-center justify-center space-x-1.5 cursor-pointer"
                 >
-                  <CheckCircle className="w-4 h-4 text-emerald-300" />
+                  <CheckCircle className="w-4 h-4 text-amber-300" />
                   <span>Gravar Avaliação</span>
                 </button>
               </div>
@@ -2065,52 +1973,52 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
       {/* ============================================================ */}
       {chatStudent && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/60 backdrop-blur-xs animate-fade-in">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-stone-200 flex flex-col max-h-[85vh]">
-            <div className="flex items-center justify-between border-b border-stone-100 pb-3">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border border-stone-200 flex flex-col max-h-[85vh]">
+            <div className="flex items-center justify-between border-b border-stone-200 pb-3">
               <div>
-                <span className="text-[11px] text-stone-400 uppercase tracking-wider font-semibold">Canal Direto Docente-Aluno</span>
-                <h3 className="font-serif font-bold text-lg text-stone-900">
-                  Contacto Pedagógico: {chatStudent.name}
-                </h3>
-                <span className="text-xs text-emerald-800 font-medium">
-                  Disciplina: {teacher.specialties.join(', ')}
+                <span className="text-[11px] text-emerald-800 uppercase tracking-wider font-bold">
+                  Canal Docente-Aluno
+                </span>
+                <h3 className="font-serif font-bold text-lg text-stone-900">{chatStudent.name}</h3>
+                <span className="text-xs text-emerald-800 font-semibold">
+                  {teacher.specialties.join(', ')}
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => setChatStudent(null)}
-                className="text-stone-400 hover:text-stone-700 p-1 rounded-lg"
+                className="text-stone-400 hover:text-stone-700 p-1.5 rounded-lg cursor-pointer"
+                aria-label="Fechar janela de mensagens"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            {/* Messages Scroll Area */}
             <div className="flex-1 overflow-y-auto py-4 space-y-3 min-h-[220px]">
               {academicMessages.filter(
-                m => m.studentId === chatStudent.id && m.teacherId === teacher.id
+                (m) => m.studentId === chatStudent.id && m.teacherId === teacher.id
               ).length === 0 ? (
-                <div className="text-center py-8 text-xs text-stone-400 space-y-1">
-                  <MessageSquare className="w-8 h-8 mx-auto text-stone-300" />
+                <div className="text-center py-8 text-xs text-stone-500 space-y-1.5">
+                  <MessageSquare className="w-7 h-7 mx-auto text-stone-300" />
                   <p>Nenhuma mensagem trocada ainda com {chatStudent.name}.</p>
-                  <p className="text-[11px]">Envie uma mensagem pedagógica ou responda a dúvidas do estudante abaixo.</p>
                 </div>
               ) : (
                 academicMessages
-                  .filter(m => m.studentId === chatStudent.id && m.teacherId === teacher.id)
-                  .map(msg => (
+                  .filter((m) => m.studentId === chatStudent.id && m.teacherId === teacher.id)
+                  .map((msg) => (
                     <div
                       key={msg.id}
                       className={`flex flex-col ${msg.senderRole === 'teacher' ? 'items-end' : 'items-start'}`}
                     >
                       <div className="text-[10px] text-stone-400 mb-0.5 px-1">
-                        {msg.senderRole === 'teacher' ? `Você (${teacher.name})` : chatStudent.name} · {msg.timestamp}
+                        {msg.senderRole === 'teacher' ? `Você (${teacher.name})` : chatStudent.name} ·{' '}
+                        {msg.timestamp}
                       </div>
                       <div
-                        className={`p-3 rounded-2xl text-xs max-w-[85%] leading-relaxed ${
+                        className={`p-3 rounded-xl text-xs max-w-[85%] leading-relaxed ${
                           msg.senderRole === 'teacher'
-                            ? 'bg-emerald-850 text-white rounded-tr-xs'
-                            : 'bg-stone-100 text-stone-900 rounded-tl-xs border border-stone-200'
+                            ? 'bg-emerald-850 text-white'
+                            : 'bg-stone-100 text-stone-900 border border-stone-200'
                         }`}
                       >
                         {msg.message}
@@ -2120,19 +2028,21 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
               )}
             </div>
 
-            {/* Message Input Form */}
-            <form onSubmit={handleSendChatMessage} className="pt-3 border-t border-stone-100 flex items-center space-x-2">
+            <form
+              onSubmit={handleSendChatMessage}
+              className="pt-3 border-t border-stone-200 flex items-center space-x-2"
+            >
               <input
                 type="text"
-                placeholder={`Mensagem para ${chatStudent.name.split(' ')[0]} sobre ${teacher.specialties[0]}...`}
+                placeholder={`Mensagem para ${chatStudent.name.split(' ')[0]}...`}
                 value={chatMessageText}
                 onChange={(e) => setChatMessageText(e.target.value)}
-                className="flex-1 text-xs p-2.5 border border-stone-300 rounded-xl focus:outline-hidden focus:border-emerald-800"
+                className="flex-1 text-xs px-3.5 py-2.5 border border-stone-300 rounded-xl focus:outline-hidden focus:border-emerald-700 text-stone-900"
               />
               <button
                 type="submit"
                 disabled={!chatMessageText.trim()}
-                className="px-4 py-2.5 bg-emerald-850 hover:bg-emerald-950 disabled:opacity-50 text-white rounded-xl text-xs font-bold shadow-xs flex items-center space-x-1 transition"
+                className="px-4 py-2.5 bg-emerald-850 hover:bg-emerald-950 disabled:opacity-50 text-white rounded-xl text-xs font-semibold flex items-center space-x-1.5 transition cursor-pointer"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>Enviar</span>
@@ -2141,7 +2051,6 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
           </div>
         </div>
       )}
-
     </div>
   );
 };

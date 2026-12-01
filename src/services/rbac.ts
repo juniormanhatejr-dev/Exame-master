@@ -28,7 +28,6 @@ export type Permission =
   | 'view_own_analytics'
   | 'edit_own_profile'
   | 'contact_teachers'
-  | 'use_ai_tutor'
   | 'publish_exams'
   | 'manage_questions'
   | 'publish_manuals'
@@ -70,14 +69,12 @@ const STUDENT_PERMISSIONS: Permission[] = [
   'view_own_analytics',
   'edit_own_profile',
   'contact_teachers',
-  'use_ai_tutor',
 ];
 
-const VISITOR_PERMISSIONS: Permission[] = ['view_public_catalog', 'use_ai_tutor'];
+const VISITOR_PERMISSIONS: Permission[] = ['view_public_catalog'];
 
 const ADMIN_PERMISSIONS: Permission[] = [
   'view_public_catalog',
-  'use_ai_tutor',
   'manage_teachers',
   'manage_invitations',
   'manage_students',
@@ -136,7 +133,7 @@ export function getEffectivePermissions(
       Array.isArray(tch.permissions) && tch.permissions.length > 0
         ? (tch.permissions as Permission[])
         : DEFAULT_TEACHER_PERMISSIONS;
-    return Array.from(new Set<Permission>(['view_public_catalog', 'use_ai_tutor', ...configured]));
+    return Array.from(new Set<Permission>(['view_public_catalog', ...configured]));
   }
 
   if (account.role === 'student') {

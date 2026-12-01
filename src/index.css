@@ -1,16 +1,14 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: 'Times New Roman', Times, 'Liberation Serif', Cambria, Georgia, serif;
-  --font-serif: 'Times New Roman', Times, 'Liberation Serif', Cambria, Georgia, serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   --color-emerald-850: #064e3b;
-  --color-stone-150: #ecebe8;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-serif: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 :root {
-  font-family: 'Times New Roman', Times, 'Liberation Serif', Cambria, Georgia, serif;
-  color: #000000;
+  color-scheme: light;
 }
 
 html,
@@ -21,146 +19,12 @@ body {
   margin: 0;
   padding: 0;
   overflow-x: hidden;
-  font-family: 'Times New Roman', Times, 'Liberation Serif', Cambria, Georgia, serif;
-  color: #000000;
-  
-  /* Fundo azul marinho tipo vidro (Navy Blue Glass Background) */
-  background-color: #06152d;
-  background-image: 
-    radial-gradient(circle at 15% 15%, rgba(56, 189, 248, 0.22) 0%, transparent 45%),
-    radial-gradient(circle at 85% 20%, rgba(37, 99, 235, 0.25) 0%, transparent 50%),
-    radial-gradient(circle at 50% 85%, rgba(14, 116, 144, 0.2) 0%, transparent 55%),
-    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(30, 58, 138, 0.45) 0%, transparent 70%),
-    linear-gradient(155deg, #051022 0%, #0a1e3e 35%, #0e2954 65%, #040d1a 100%);
-  background-attachment: fixed;
+  background-color: #fafaf9;
+  color: #1c1917;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Universal Typography: Times New Roman */
-*,
-*::before,
-*::after {
-  font-family: 'Times New Roman', Times, 'Liberation Serif', Cambria, Georgia, serif;
-}
-
-/* Base text color black for all standard elements */
-body, 
-p, 
-h1, h2, h3, h4, h5, h6,
-label, 
-input, 
-textarea, 
-select,
-table,
-th,
-td {
-  font-family: 'Times New Roman', Times, 'Liberation Serif', Cambria, Georgia, serif;
-  color: #000000;
-}
-
-/* Make stone/gray classes render as clean, readable black */
-.text-stone-400,
-.text-stone-500,
-.text-stone-600,
-.text-stone-700,
-.text-stone-800,
-.text-stone-900,
-.text-stone-950 {
-  color: #000000 !important;
-}
-
-/* Preserve white text on dark buttons and badges */
-.text-white,
-[class*="text-white"],
-button.text-white,
-button[class*="text-white"] *,
-a[class*="text-white"] * {
-  color: #ffffff !important;
-}
-
-/* Preserve dark text on light/amber badges nested inside dark containers */
-.bg-amber-400,
-.bg-amber-400 *,
-.text-stone-950.bg-amber-400,
-.text-black {
-  color: #000000 !important;
-}
-
-/* Specific colored highlights preserve their color */
-.text-emerald-300, .text-emerald-400 {
-  color: #34d399 !important;
-}
-.text-amber-300, .text-amber-400 {
-  color: #fbbf24 !important;
-}
-.text-rose-500, .text-rose-600 {
-  color: #e11d48 !important;
-}
-
-/* Preserve readable light muted text inside dark containers */
-.bg-stone-900 .text-stone-400,
-.bg-slate-900 .text-stone-400,
-.bg-emerald-900 .text-stone-400,
-.bg-emerald-950 .text-stone-400,
-.bg-stone-900 .text-stone-300,
-.bg-slate-900 .text-stone-300 {
-  color: #d6d3d1 !important;
-}
-
-/* Frosted glass styling for white cards (fundo tipo vidro) */
-.bg-white {
-  background-color: rgba(255, 255, 255, 0.92) !important;
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(255, 255, 255, 0.7) !important;
-  box-shadow: 0 10px 32px -4px rgba(2, 12, 27, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.9);
-}
-
-/* Frosted glass for secondary elements */
-.bg-stone-50 {
-  background-color: rgba(248, 250, 252, 0.90) !important;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-}
-
-.bg-stone-100 {
-  background-color: rgba(241, 245, 249, 0.88) !important;
-}
-
-/* Frosted glass navbar with navy blue undertone */
-header.sticky {
-  background-color: rgba(255, 255, 255, 0.90) !important;
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.5) !important;
-  box-shadow: 0 4px 24px -2px rgba(2, 12, 27, 0.25);
-}
-
-/* Mobile bottom/top bar glass */
-.md\:hidden.border-t {
-  background-color: rgba(255, 255, 255, 0.92) !important;
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border-top: 1px solid rgba(255, 255, 255, 0.5) !important;
-}
-
-/* Footer glass */
-footer {
-  background-color: rgba(255, 255, 255, 0.88) !important;
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border-top: 1px solid rgba(255, 255, 255, 0.5) !important;
-  box-shadow: 0 -4px 24px -2px rgba(2, 12, 27, 0.2);
-}
-
-/* Modals glass backdrop */
-.fixed.inset-0.z-50 {
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-}
-
-/* Clean scrollbar for mobile overflow elements */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
@@ -181,5 +45,5 @@ footer {
 }
 
 .animate-fade-in {
-  animation: fadeIn 0.18s ease-out forwards;
+  animation: fadeIn 0.2s ease-out forwards;
 }

@@ -97,6 +97,7 @@ import {
   hasPermission,
   isStudentSuspended,
   isTeacherActive,
+  sanitizeSafeUrl,
 } from './services/rbac';
 
 import {
@@ -1753,10 +1754,11 @@ export default function App() {
                           <span className="font-medium text-stone-800 truncate">{exam.fileMeta.name}</span>
                           <span className="text-stone-400">({exam.fileMeta.size})</span>
                         </div>
-                        {exam.fileMeta.url && (
+                        {sanitizeSafeUrl(exam.fileMeta.url) && (
                           <a
-                            href={exam.fileMeta.url}
+                            href={sanitizeSafeUrl(exam.fileMeta.url)}
                             download={exam.fileMeta.name}
+                            rel="noopener noreferrer"
                             className="text-emerald-800 font-bold hover:underline shrink-0 flex items-center space-x-1"
                           >
                             <Download className="w-3.5 h-3.5" />
@@ -1784,10 +1786,10 @@ export default function App() {
                         </button>
                       )}
 
-                      {exam.fileMeta?.url && exam.questions.length === 0 ? (
+                      {sanitizeSafeUrl(exam.fileMeta?.url) && exam.questions.length === 0 ? (
                         <a
-                          href={exam.fileMeta.url}
-                          download={exam.fileMeta.name}
+                          href={sanitizeSafeUrl(exam.fileMeta?.url)}
+                          download={exam.fileMeta?.name}
                           rel="noopener noreferrer"
                           className="px-4 py-2 bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-bold rounded-lg shadow-xs transition flex items-center space-x-1.5"
                         >
@@ -2787,10 +2789,11 @@ export default function App() {
                             <div className="text-[10px] text-stone-500">Arquivo Original Carregado ({currentManual.fileMeta.size})</div>
                           </div>
                         </div>
-                        {currentManual.fileMeta.url && (
+                        {sanitizeSafeUrl(currentManual.fileMeta.url) && (
                           <a
-                            href={currentManual.fileMeta.url}
+                            href={sanitizeSafeUrl(currentManual.fileMeta.url)}
                             download={currentManual.fileMeta.name}
+                            rel="noopener noreferrer"
                             className="px-3 py-1.5 bg-emerald-850 hover:bg-emerald-950 text-white text-xs font-bold rounded-lg shadow-xs transition flex items-center space-x-1"
                           >
                             <Download className="w-3.5 h-3.5" />

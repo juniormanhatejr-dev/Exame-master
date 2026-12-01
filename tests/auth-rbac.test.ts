@@ -11,6 +11,7 @@ import {
   getDefaultRouteForAccount,
   hasPermission,
   isInvitationExpired,
+  sanitizeSafeUrl,
 } from '../src/services/rbac';
 import {
   AdminProfile,
@@ -168,10 +169,10 @@ test('Invitation security: token format uniqueness and expiration check', () => 
   assert.equal(isInvitationExpired(futureInvite, Date.parse('2026-01-01T00:00:00Z')), false);
 });
 
-async function startTestServer(tmpDir: string) {
+async function startTestServer(tmpDir: string, initialPasscodeOverride = '') {
   const app = createApp({
     dataDir: tmpDir,
-    initialPasscodeOverride: '',
+    initialPasscodeOverride,
     enableVite: false,
   });
   const server = http.createServer(app);
@@ -223,6 +224,14 @@ test('Server Admin Auth: bootstrap, exclusive email, brute-force lock, session &
       body: JSON.stringify({ email: AUTHORIZED_ADMIN_EMAIL, password: 'AnotherPassword1!' }),
     });
     assert.equal(dupBoot.status, 409);
+
+    // 4b. Non-authorized email login is rejected with 403
+    const nonAdminLogin = await fetch(`${baseUrl}/api/admin/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'examemaster@gmail.com', password: 'TestAdminPassword1!' }),
+    });
+    assert.equal(nonAdminLogin.status, 403);
 
     // 5. Verify Bearer session check
     const unauthSession = await fetch(`${baseUrl}/api/admin/session`);
@@ -318,8 +327,151 @@ test('Server Admin Auth: bootstrap, exclusive email, brute-force lock, session &
       body: JSON.stringify({ email: AUTHORIZED_ADMIN_EMAIL, password: 'WrongPassword!' }),
     });
     assert.equal(fifthFail.status, 429);
+
+    // 11. Security headers present and iframe-compatible (no X-Frame-Options)
+    assert.equal(statusRes.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(statusRes.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+    assert.equal(statusRes.headers.get('x-frame-options'), null);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('Server Admin Auth: restart invalidates ephemeral & logged-out sessions and rotates token on password change', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'examemaster-restart-'));
+  const prevSecret = process.env.ADMIN_SESSION_SECRET;
+  delete process.env.ADMIN_SESSION_SECRET;
+
+  try {
+    // Part A: Ephemeral secret mode (ADMIN_SESSION_SECRET unset) -> restart invalidates prior token & writes no session.key
+    const s1 = await startTestServer(tmpDir, 'InitEnvPass99!');
+    const login1 = await fetch(`${s1.baseUrl}/api/admin/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: AUTHORIZED_ADMIN_EMAIL, password: 'InitEnvPass99!' }),
+    });
+    assert.equal(login1.status, 200);
+    const { token: ephemeralToken } = (await login1.json()) as { token: string };
+    assert.equal(fs.existsSync(path.join(tmpDir, 'session.key')), false);
+    await new Promise<void>((resolve) => s1.server.close(() => resolve()));
+
+    const s2 = await startTestServer(tmpDir, 'InitEnvPass99!');
+    const checkAfterEphemeralRestart = await fetch(`${s2.baseUrl}/api/admin/session`, {
+      headers: { Authorization: `Bearer ${ephemeralToken}` },
+    });
+    assert.equal(checkAfterEphemeralRestart.status, 401);
+    await new Promise<void>((resolve) => s2.server.close(() => resolve()));
+
+    // Part B: Persistent secret mode -> logout & change-password invalidation survive restart!
+    process.env.ADMIN_SESSION_SECRET = 'test-super-secret-signing-key-32bytes';
+    const s3 = await startTestServer(tmpDir, 'InitEnvPass99!');
+
+    // Login with env passcode works & auth-status never leaks passcode
+    const statusRes = await fetch(`${s3.baseUrl}/api/admin/auth-status`);
+    const statusBody = await statusRes.text();
+    assert.equal(statusBody.includes('InitEnvPass99!'), false);
+
+    // Tampered token & forged role payload are rejected
+    const [encPayload, sig] = ephemeralToken.split('.');
+    const tamperedSigRes = await fetch(`${s3.baseUrl}/api/admin/session`, {
+      headers: { Authorization: `Bearer ${encPayload}.invalidsig` },
+    });
+    assert.equal(tamperedSigRes.status, 401);
+    assert.ok(sig);
+
+    const login2 = await fetch(`${s3.baseUrl}/api/admin/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: AUTHORIZED_ADMIN_EMAIL, password: 'InitEnvPass99!' }),
+    });
+    assert.equal(login2.status, 200);
+    const { token: preChangeToken } = (await login2.json()) as { token: string };
+
+    // Change password rotates token and invalidates preChangeToken immediately
+    const changeRes = await fetch(`${s3.baseUrl}/api/admin/change-password`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${preChangeToken}`,
+      },
+      body: JSON.stringify({ currentPassword: 'InitEnvPass99!', newPassword: 'RotatedAdminPass#2' }),
+    });
+    assert.equal(changeRes.status, 200);
+    const changeJson = (await changeRes.json()) as { updated: boolean; token: string };
+    assert.equal(changeJson.updated, true);
+    assert.ok(changeJson.token && changeJson.token !== preChangeToken);
+
+    const oldTokenAfterChange = await fetch(`${s3.baseUrl}/api/admin/session`, {
+      headers: { Authorization: `Bearer ${preChangeToken}` },
+    });
+    assert.equal(oldTokenAfterChange.status, 401);
+
+    const rotatedTokenValid = await fetch(`${s3.baseUrl}/api/admin/session`, {
+      headers: { Authorization: `Bearer ${changeJson.token}` },
+    });
+    assert.equal(rotatedTokenValid.status, 200);
+
+    // Logout rotatedToken, then restart server with same ADMIN_SESSION_SECRET -> must STAY 401!
+    const logoutRes = await fetch(`${s3.baseUrl}/api/admin/logout`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${changeJson.token}` },
+    });
+    assert.equal(logoutRes.status, 200);
+    await new Promise<void>((resolve) => s3.server.close(() => resolve()));
+
+    const s4 = await startTestServer(tmpDir, 'InitEnvPass99!');
+    const postRestartPreChange = await fetch(`${s4.baseUrl}/api/admin/session`, {
+      headers: { Authorization: `Bearer ${preChangeToken}` },
+    });
+    assert.equal(postRestartPreChange.status, 401);
+
+    const postRestartLoggedOut = await fetch(`${s4.baseUrl}/api/admin/session`, {
+      headers: { Authorization: `Bearer ${changeJson.token}` },
+    });
+    assert.equal(postRestartLoggedOut.status, 401);
+    await new Promise<void>((resolve) => s4.server.close(() => resolve()));
+  } finally {
+    if (prevSecret === undefined) {
+      delete process.env.ADMIN_SESSION_SECRET;
+    } else {
+      process.env.ADMIN_SESSION_SECRET = prevSecret;
+    }
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Server Admin Auth: bootstrap endpoint enforces brute-force rate limit against unauthorized emails', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'examemaster-bootlimit-'));
+  const { server, baseUrl } = await startTestServer(tmpDir, '');
+
+  try {
+    for (let i = 0; i < 4; i++) {
+      const r = await fetch(`${baseUrl}/api/admin/bootstrap`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'attacker@example.com', password: 'SomePassword1!' }),
+      });
+      assert.equal(r.status, 403);
+    }
+    const fifth = await fetch(`${baseUrl}/api/admin/bootstrap`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'attacker@example.com', password: 'SomePassword1!' }),
+    });
+    assert.equal(fifth.status, 429);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('URL sanitizer blocks unsafe script/html schemes and permits safe media/download links', () => {
+  assert.equal(sanitizeSafeUrl('javascript:alert(1)'), undefined);
+  assert.equal(sanitizeSafeUrl('  JAVASCRIPT:fetch("//evil")  '), undefined);
+  assert.equal(sanitizeSafeUrl('data:text/html,<script>alert(1)</script>'), undefined);
+  assert.equal(sanitizeSafeUrl('https://storage.example.com/exame.pdf'), 'https://storage.example.com/exame.pdf');
+  assert.equal(sanitizeSafeUrl('blob:https://example.com/1234'), 'blob:https://example.com/1234');
+  assert.equal(sanitizeSafeUrl('data:application/pdf;base64,JVBERi0='), 'data:application/pdf;base64,JVBERi0=');
+});
+

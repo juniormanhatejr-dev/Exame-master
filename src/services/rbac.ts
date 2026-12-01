@@ -302,3 +302,21 @@ export function isInvitationExpired(invite: TeacherInvitation, nowMs = Date.now(
   if (expiryMs === null) return false;
   return nowMs > expiryMs;
 }
+
+export function sanitizeSafeUrl(rawUrl?: string): string | undefined {
+  if (!rawUrl || typeof rawUrl !== 'string') return undefined;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return undefined;
+  const lower = trimmed.toLowerCase();
+  if (
+    lower.startsWith('https://') ||
+    lower.startsWith('http://') ||
+    lower.startsWith('blob:') ||
+    lower.startsWith('data:application/pdf') ||
+    lower.startsWith('data:video/')
+  ) {
+    return trimmed;
+  }
+  return undefined;
+}
+

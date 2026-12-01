@@ -256,6 +256,10 @@
           "type": "string",
           "maxLength": 64
         },
+        "expiresAtTimestamp": {
+          "type": "string",
+          "format": "date-time"
+        },
         "usedByUid": {
           "type": "string",
           "maxLength": 128
@@ -320,6 +324,10 @@
         "questions": {
           "type": "array",
           "description": "Questões estruturadas da prova (máx. 80)"
+        },
+        "isPublished": {
+          "type": "boolean",
+          "description": "Estado de publicação do exame no catálogo"
         },
         "authorId": {
           "type": "string",

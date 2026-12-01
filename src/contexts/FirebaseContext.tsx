@@ -316,12 +316,19 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         if (!res.ok) {
           return { ok: false, message: data.error || 'Não foi possível alterar a senha.' };
         }
+        if (typeof data.token === 'string' && typeof data.expiresAt === 'number') {
+          updateAdminSessionState({
+            token: data.token,
+            email: data.email || session.email,
+            expiresAt: data.expiresAt,
+          });
+        }
         return { ok: true, message: data.message || 'Senha administrativa actualizada.' };
       } catch {
         return { ok: false, message: 'Erro de rede ao tentar alterar a senha.' };
       }
     },
-    []
+    [updateAdminSessionState]
   );
 
   const logoutAdminPortal = useCallback(async (): Promise<void> => {

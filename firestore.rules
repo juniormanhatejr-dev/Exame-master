@@ -49,6 +49,19 @@ service cloud.firestore {
         get(/databases/$(database)/documents/teachers/$(request.auth.uid)).data.status == 'ACTIVE';
     }
 
+    function hasTeacherPermission(perm) {
+      return isActiveTeacher() && (
+        !('permissions' in get(/databases/$(database)/documents/teachers/$(request.auth.uid)).data) ||
+        perm in get(/databases/$(database)/documents/teachers/$(request.auth.uid)).data.permissions
+      );
+    }
+
+    function isNotSuspendedUser() {
+      return !exists(/databases/$(database)/documents/users/$(request.auth.uid)) ||
+        !('accountStatus' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data) ||
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountStatus != 'SUSPENDED';
+    }
+
     // 3. Entity Validation Blueprints
     function isValidUser(data) {
       return data.keys().hasAll(['uid', 'role', 'name', 'email', 'createdAt', 'updatedAt']) &&
@@ -133,7 +146,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'id', 'email', 'fullName', 'institution', 'specialties', 'permissions', 'token',
           'status', 'invitedByAdminUid', 'invitedByAdminEmail', 'invitedByAdminName',
-          'expiresAt', 'expiresAtIso', 'inviteLink', 'usedByUid', 'createdAt', 'updatedAt'
+          'expiresAt', 'expiresAtIso', 'expiresAtTimestamp', 'inviteLink', 'usedByUid', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.id) &&
         isBoundedString(data.email, 5, 160) &&
@@ -155,6 +168,7 @@ service cloud.firestore {
         (!('invitedByAdminName' in data) || isBoundedString(data.invitedByAdminName, 0, 120)) &&
         (!('expiresAt' in data) || isBoundedString(data.expiresAt, 0, 64)) &&
         (!('expiresAtIso' in data) || isBoundedString(data.expiresAtIso, 0, 64)) &&
+        (!('expiresAtTimestamp' in data) || data.expiresAtTimestamp is timestamp) &&
         (!('inviteLink' in data) || isBoundedString(data.inviteLink, 0, 300)) &&
         (!('usedByUid' in data) || isValidId(data.usedByUid)) &&
         data.createdAt is timestamp &&
@@ -170,7 +184,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'id', 'title', 'university', 'universityCode', 'subject', 'year',
           'durationMinutes', 'totalQuestions', 'passingScoreSuggestion',
-          'description', 'questions', 'fileMeta', 'fileUrl', 'authorId',
+          'description', 'questions', 'isPublished', 'fileMeta', 'fileUrl', 'authorId',
           'authorName', 'authorInstitution', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.id) &&
@@ -186,6 +200,7 @@ service cloud.firestore {
         data.questions is list &&
         data.questions.size() <= 80 &&
         (data.questions.size() == 0 || data.questions[0] is map) &&
+        (!('isPublished' in data) || data.isPublished is bool) &&
         (!('fileMeta' in data) || data.fileMeta is map) &&
         (!('fileUrl' in data) || isBoundedString(data.fileUrl, 0, 500)) &&
         isValidId(data.authorId) &&
@@ -468,6 +483,12 @@ service cloud.firestore {
             exists(/databases/$(database)/documents/invitations/$(incoming().invitationId)) &&
             get(/databases/$(database)/documents/invitations/$(incoming().invitationId)).data.status in ['INVITED', 'PENDING'] &&
             get(/databases/$(database)/documents/invitations/$(incoming().invitationId)).data.email == request.auth.token.email &&
+            (!('expiresAtTimestamp' in get(/databases/$(database)/documents/invitations/$(incoming().invitationId)).data) ||
+              get(/databases/$(database)/documents/invitations/$(incoming().invitationId)).data.expiresAtTimestamp > request.time) &&
+            incoming().institution == get(/databases/$(database)/documents/invitations/$(incoming().invitationId)).data.institution &&
+            incoming().specialties == get(/databases/$(database)/documents/invitations/$(incoming().invitationId)).data.specialties &&
+            (!('permissions' in get(/databases/$(database)/documents/invitations/$(incoming().invitationId)).data) ||
+              ('permissions' in incoming() && incoming().permissions == get(/databases/$(database)/documents/invitations/$(incoming().invitationId)).data.permissions)) &&
             getAfter(/databases/$(database)/documents/invitations/$(incoming().invitationId)).data.status == 'USED' &&
             getAfter(/databases/$(database)/documents/invitations/$(incoming().invitationId)).data.usedByUid == request.auth.uid
           )
@@ -511,6 +532,7 @@ service cloud.firestore {
           (
             existing().status in ['INVITED', 'PENDING'] &&
             existing().email == request.auth.token.email &&
+            (!('expiresAtTimestamp' in existing()) || existing().expiresAtTimestamp > request.time) &&
             incoming().status == 'USED' &&
             incoming().usedByUid == request.auth.uid &&
             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'usedByUid', 'updatedAt']) &&
@@ -522,7 +544,12 @@ service cloud.firestore {
 
     // 9. Educational Content: Exams, Manuals, VideoLessons
     match /exams/{examId} {
-      allow get: if isValidId(examId);
+      allow get: if isValidId(examId) && (
+        !('isPublished' in existing()) ||
+        existing().isPublished == true ||
+        isAdmin() ||
+        (isActiveTeacher() && existing().authorId == request.auth.uid)
+      );
       allow list: if true;
       allow create: if isVerifiedUser() &&
         isValidId(examId) &&
@@ -530,7 +557,7 @@ service cloud.firestore {
         incoming().id == examId &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
-        (isAdmin() || (isActiveTeacher() && incoming().authorId == request.auth.uid));
+        (isAdmin() || (hasTeacherPermission('publish_exams') && incoming().authorId == request.auth.uid));
       allow update: if isVerifiedUser() &&
         isValidId(examId) &&
         isValidExam(incoming()) &&
@@ -541,11 +568,11 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly([
           'title', 'university', 'universityCode', 'subject', 'year',
           'durationMinutes', 'totalQuestions', 'passingScoreSuggestion',
-          'description', 'questions', 'fileMeta', 'fileUrl', 'updatedAt'
+          'description', 'questions', 'isPublished', 'fileMeta', 'fileUrl', 'updatedAt'
         ]) &&
-        (isAdmin() || (isActiveTeacher() && existing().authorId == request.auth.uid));
+        (isAdmin() || ((hasTeacherPermission('publish_exams') || hasTeacherPermission('manage_questions')) && existing().authorId == request.auth.uid));
       allow delete: if isVerifiedUser() && isValidId(examId) &&
-        (isAdmin() || (isActiveTeacher() && existing().authorId == request.auth.uid));
+        (isAdmin() || (hasTeacherPermission('publish_exams') && existing().authorId == request.auth.uid));
     }
 
     match /manuals/{manualId} {
@@ -557,7 +584,7 @@ service cloud.firestore {
         incoming().id == manualId &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
-        (isAdmin() || (isActiveTeacher() && incoming().authorId == request.auth.uid));
+        (isAdmin() || (hasTeacherPermission('publish_manuals') && incoming().authorId == request.auth.uid));
       allow update: if isVerifiedUser() &&
         isValidId(manualId) &&
         isValidManual(incoming()) &&
@@ -569,9 +596,9 @@ service cloud.firestore {
           'subject', 'title', 'universityFocus', 'readTimeMinutes',
           'chapters', 'fileMeta', 'fileUrl', 'updatedAt'
         ]) &&
-        (isAdmin() || (isActiveTeacher() && existing().authorId == request.auth.uid));
+        (isAdmin() || (hasTeacherPermission('publish_manuals') && existing().authorId == request.auth.uid));
       allow delete: if isVerifiedUser() && isValidId(manualId) &&
-        (isAdmin() || (isActiveTeacher() && existing().authorId == request.auth.uid));
+        (isAdmin() || (hasTeacherPermission('publish_manuals') && existing().authorId == request.auth.uid));
     }
 
     match /videoLessons/{videoId} {
@@ -583,7 +610,7 @@ service cloud.firestore {
         incoming().id == videoId &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
-        (isAdmin() || (isActiveTeacher() && incoming().authorId == request.auth.uid));
+        (isAdmin() || (hasTeacherPermission('publish_videos') && incoming().authorId == request.auth.uid));
       allow update: if isVerifiedUser() &&
         isValidId(videoId) &&
         isValidVideo(incoming()) &&
@@ -595,9 +622,9 @@ service cloud.firestore {
           'title', 'subject', 'instructor', 'institution', 'duration',
           'description', 'videoUrl', 'topicsCovered', 'chapters', 'fileMeta', 'updatedAt'
         ]) &&
-        (isAdmin() || (isActiveTeacher() && existing().authorId == request.auth.uid));
+        (isAdmin() || (hasTeacherPermission('publish_videos') && existing().authorId == request.auth.uid));
       allow delete: if isVerifiedUser() && isValidId(videoId) &&
-        (isAdmin() || (isActiveTeacher() && existing().authorId == request.auth.uid));
+        (isAdmin() || (hasTeacherPermission('publish_videos') && existing().authorId == request.auth.uid));
     }
 
     // 10. Student Exam Attempts (Strictly isolated to owning student or admin)
@@ -607,6 +634,7 @@ service cloud.firestore {
       allow list: if isVerifiedUser() &&
         (existing().studentId == request.auth.uid || isAdmin());
       allow create: if isVerifiedUser() &&
+        isNotSuspendedUser() &&
         isValidId(attemptId) &&
         isValidAttempt(incoming()) &&
         incoming().id == attemptId &&
@@ -635,7 +663,7 @@ service cloud.firestore {
         incoming().id == evalId &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
-        (isAdmin() || (isActiveTeacher() && incoming().teacherId == request.auth.uid));
+        (isAdmin() || (hasTeacherPermission('evaluate_students') && incoming().teacherId == request.auth.uid));
       allow update: if isVerifiedUser() &&
         isValidId(evalId) &&
         isValidEvaluation(incoming()) &&
@@ -647,9 +675,9 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly([
           'scoreValores', 'qualitativeAssessment', 'feedbackComment', 'suggestedAction', 'updatedAt'
         ]) &&
-        (isAdmin() || (isActiveTeacher() && existing().teacherId == request.auth.uid));
+        (isAdmin() || (hasTeacherPermission('evaluate_students') && existing().teacherId == request.auth.uid));
       allow delete: if isVerifiedUser() && isValidId(evalId) &&
-        (isAdmin() || (isActiveTeacher() && existing().teacherId == request.auth.uid));
+        (isAdmin() || (hasTeacherPermission('evaluate_students') && existing().teacherId == request.auth.uid));
     }
 
     // 12. Academic Q&A Messages
@@ -671,8 +699,9 @@ service cloud.firestore {
         incoming().senderId == request.auth.uid &&
         incoming().createdAt == request.time &&
         (
-          request.auth.uid == incoming().studentId ||
-          request.auth.uid == incoming().teacherId
+          (incoming().senderRole == 'student' && request.auth.uid == incoming().studentId && isNotSuspendedUser()) ||
+          (incoming().senderRole == 'teacher' && request.auth.uid == incoming().teacherId && hasTeacherPermission('evaluate_students')) ||
+          isAdmin()
         );
       allow update, delete: if isAdmin() && isValidId(messageId);
     }

@@ -8,9 +8,8 @@ import { fileURLToPath } from 'node:url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-export const AUTHORIZED_ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'juniormanhate2@gmail.com')
-  .trim()
-  .toLowerCase();
+// Exclusive authorized administrator identity (locked across backend, frontend & Firestore rules)
+export const AUTHORIZED_ADMIN_EMAIL = 'juniormanhate2@gmail.com';
 
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCK_DURATION_MS = 15 * 60 * 1000; // 15 minutes
@@ -21,6 +20,7 @@ interface StoredAdminCredential {
   salt: string;
   hash: string;
   updatedAt: string;
+  tokenInvalidBefore?: number;
 }
 
 interface AdminTokenPayload {
@@ -79,7 +79,6 @@ export function createApp(options: ServerOptions = {}) {
   const app = express();
   const dataDir = options.dataDir || path.join(__dirname, '.data');
   const adminAuthPath = path.join(dataDir, 'admin-auth.json');
-  const sessionKeyPath = path.join(dataDir, 'session.key');
 
   const getInitialEnvPasscode = (): string => {
     if (options.initialPasscodeOverride !== undefined) {
@@ -98,18 +97,14 @@ export function createApp(options: ServerOptions = {}) {
     const envSecret = (process.env.ADMIN_SESSION_SECRET || '').trim();
     if (envSecret.length >= 16) return envSecret;
 
-    ensureDataDir();
-    if (fs.existsSync(sessionKeyPath)) {
-      const existing = fs.readFileSync(sessionKeyPath, 'utf8').trim();
-      if (existing.length >= 32) return existing;
-    }
-    const generated = crypto.randomBytes(32).toString('hex');
-    fs.writeFileSync(sessionKeyPath, generated, { mode: 0o600 });
-    return generated;
+    // Ephemeral in-memory signing secret when ADMIN_SESSION_SECRET is unset:
+    // restarts intentionally invalidate previously issued admin sessions.
+    return crypto.randomBytes(32).toString('hex');
   };
 
   const sessionSecret = getSessionSecret();
   const revokedTokenIds = new Set<string>();
+  let memTokenInvalidBefore = 0;
   const rateLimits = new Map<string, RateLimitEntry>();
 
   const readStoredAdminCredential = (): StoredAdminCredential | null => {
@@ -131,14 +126,44 @@ export function createApp(options: ServerOptions = {}) {
     }
   };
 
-  const writeStoredAdminCredential = (password: string): StoredAdminCredential => {
+  const getTokenInvalidBefore = (): number => {
+    const stored = readStoredAdminCredential();
+    const storedCutoff = typeof stored?.tokenInvalidBefore === 'number' ? stored.tokenInvalidBefore : 0;
+    return Math.max(memTokenInvalidBefore, storedCutoff);
+  };
+
+  const persistTokenInvalidBefore = (cutoffMs: number): void => {
+    memTokenInvalidBefore = Math.max(memTokenInvalidBefore, cutoffMs);
+    const stored = readStoredAdminCredential();
+    if (stored) {
+      ensureDataDir();
+      const updated: StoredAdminCredential = {
+        ...stored,
+        tokenInvalidBefore: Math.max(stored.tokenInvalidBefore || 0, cutoffMs),
+      };
+      fs.writeFileSync(adminAuthPath, JSON.stringify(updated, null, 2), { mode: 0o600 });
+    }
+  };
+
+  const writeStoredAdminCredential = (
+    password: string,
+    tokenInvalidBefore?: number
+  ): StoredAdminCredential => {
     ensureDataDir();
+    const previous = readStoredAdminCredential();
+    const effectiveCutoff = Math.max(
+      memTokenInvalidBefore,
+      previous?.tokenInvalidBefore || 0,
+      tokenInvalidBefore || 0
+    );
+    memTokenInvalidBefore = effectiveCutoff;
     const { salt, hash } = hashPasswordWithSalt(password);
     const record: StoredAdminCredential = {
       email: AUTHORIZED_ADMIN_EMAIL,
       salt,
       hash,
       updatedAt: new Date().toISOString(),
+      tokenInvalidBefore: effectiveCutoff,
     };
     fs.writeFileSync(adminAuthPath, JSON.stringify(record, null, 2), { mode: 0o600 });
     return record;
@@ -201,8 +226,10 @@ export function createApp(options: ServerOptions = {}) {
         !parsed ||
         parsed.role !== 'admin' ||
         parsed.email.toLowerCase() !== AUTHORIZED_ADMIN_EMAIL ||
+        typeof parsed.iat !== 'number' ||
         typeof parsed.exp !== 'number' ||
         Date.now() > parsed.exp ||
+        parsed.iat < getTokenInvalidBefore() ||
         revokedTokenIds.has(parsed.jti)
       ) {
         return null;
@@ -229,8 +256,8 @@ export function createApp(options: ServerOptions = {}) {
   const recordFailedAttempt = (key: string): number => {
     const now = Date.now();
     const existing = rateLimits.get(key);
-    const currentFailures =
-      existing && existing.lockedUntil <= now ? existing.failures + 1 : existing ? existing.failures + 1 : 1;
+    const lockExpired = Boolean(existing && existing.lockedUntil > 0 && existing.lockedUntil <= now);
+    const currentFailures = !existing || lockExpired ? 1 : existing.failures + 1;
 
     if (currentFailures >= MAX_FAILED_ATTEMPTS) {
       const lockedUntil = now + LOCK_DURATION_MS;
@@ -256,6 +283,11 @@ export function createApp(options: ServerOptions = {}) {
     next();
   };
 
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    next();
+  });
   app.use(express.json({ limit: '256kb' }));
 
   // 1. Auth configuration status (no secrets leaked)
@@ -274,6 +306,16 @@ export function createApp(options: ServerOptions = {}) {
 
   // 2. One-time Admin initial password setup (only when neither env passcode nor stored credential exists)
   app.post('/api/admin/bootstrap', (req, res) => {
+    const limitKey = getRateLimitKey(req, AUTHORIZED_ADMIN_EMAIL);
+    const remainingLock = getLockRemainingSeconds(limitKey);
+    if (remainingLock > 0) {
+      res.status(429).json({
+        error: `Muitas tentativas falhadas. Aguarde ${Math.ceil(remainingLock / 60)} minuto(s) antes de tentar novamente.`,
+        lockRemainingSeconds: remainingLock,
+      });
+      return;
+    }
+
     if (isAdminConfigured()) {
       res.status(409).json({
         error: 'A autenticação administrativa já está configurada. Utilize o acesso normal de administrador.',
@@ -285,8 +327,17 @@ export function createApp(options: ServerOptions = {}) {
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
 
     if (email !== AUTHORIZED_ADMIN_EMAIL) {
+      const lockSeconds = recordFailedAttempt(limitKey);
+      if (lockSeconds > 0) {
+        res.status(429).json({
+          error: 'Limite de tentativas excedido. Acesso administrativo temporariamente bloqueado por 15 minutos.',
+          lockRemainingSeconds: lockSeconds,
+        });
+        return;
+      }
       res.status(403).json({
         error: 'Este endereço de e-mail não está autorizado para administração do Exame Master.',
+        lockRemainingSeconds: lockSeconds,
       });
       return;
     }
@@ -298,6 +349,7 @@ export function createApp(options: ServerOptions = {}) {
       return;
     }
 
+    rateLimits.delete(limitKey);
     writeStoredAdminCredential(password);
     const { token, expiresAt } = signAdminToken();
     res.status(201).json({
@@ -378,6 +430,7 @@ export function createApp(options: ServerOptions = {}) {
 
   // 5. Change Admin password securely (requires active Bearer session + current password)
   app.post('/api/admin/change-password', requireAdminBearer, (req, res) => {
+    const payload = (req as Request & { adminPayload?: AdminTokenPayload }).adminPayload!;
     const currentPassword = typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
     const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
 
@@ -402,20 +455,28 @@ export function createApp(options: ServerOptions = {}) {
       return;
     }
 
-    writeStoredAdminCredential(newPassword);
+    // Revoke all previously issued Bearer tokens across restarts, then issue a rotated token
+    const cutoff = Math.max(Date.now(), payload.iat + 1);
+    revokedTokenIds.add(payload.jti);
+    writeStoredAdminCredential(newPassword, cutoff);
+    const rotated = signAdminToken();
     res.json({
       updated: true,
-      message: 'Senha administrativa actualizada e encriptada com sucesso no servidor.',
+      token: rotated.token,
+      expiresAt: rotated.expiresAt,
+      email: AUTHORIZED_ADMIN_EMAIL,
+      message: 'Senha administrativa actualizada e sessões anteriores invalidadas no servidor.',
     });
   });
 
-  // 6. Logout & revoke Admin session token
+  // 6. Logout & revoke Admin session token (persists revocation across server restarts)
   app.post('/api/admin/logout', (req, res) => {
     const authHeader = req.headers.authorization || '';
     const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
     const payload = verifyAdminToken(token);
     if (payload) {
       revokedTokenIds.add(payload.jti);
+      persistTokenInvalidBefore(payload.iat + 1);
     }
     res.json({ loggedOut: true });
   });

@@ -7,6 +7,7 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  Timestamp,
   updateDoc,
   deleteDoc,
   where,
@@ -478,6 +479,7 @@ export async function saveExamToCloud(exam: Exam, authorUid: string): Promise<vo
           passingScoreSuggestion: Math.min(20, Math.max(0, Number(exam.passingScoreSuggestion) || 14)),
           description: clampString(exam.description, 1200, ''),
           questions,
+          isPublished: exam.isPublished !== false,
           fileMeta: exam.fileMeta,
           fileUrl: exam.fileUrl ? clampString(exam.fileUrl, 500) : undefined,
           updatedAt: serverTimestamp(),
@@ -498,6 +500,7 @@ export async function saveExamToCloud(exam: Exam, authorUid: string): Promise<vo
           passingScoreSuggestion: Math.min(20, Math.max(0, Number(exam.passingScoreSuggestion) || 14)),
           description: clampString(exam.description, 1200, ''),
           questions,
+          isPublished: exam.isPublished !== false,
           fileMeta: exam.fileMeta,
           fileUrl: exam.fileUrl ? clampString(exam.fileUrl, 500) : undefined,
           authorId: safeAuthorId,
@@ -993,6 +996,11 @@ export async function createInvitationInCloud(
       ? invite.specialties.slice(0, 10)
       : ['Matemática'];
 
+  const parsedExpiryMs = invite.expiresAtIso ? Date.parse(invite.expiresAtIso) : NaN;
+  const expiresAtTimestamp = !Number.isNaN(parsedExpiryMs)
+    ? Timestamp.fromMillis(parsedExpiryMs)
+    : undefined;
+
   try {
     await setDoc(
       doc(db, 'invitations', invId),
@@ -1011,6 +1019,7 @@ export async function createInvitationInCloud(
           : undefined,
         expiresAt: clampString(invite.expiresAt, 64),
         expiresAtIso: invite.expiresAtIso ? clampString(invite.expiresAtIso, 64) : undefined,
+        expiresAtTimestamp,
         permissions:
           invite.permissions && invite.permissions.length > 0
             ? invite.permissions.slice(0, 12)
@@ -1034,6 +1043,10 @@ export async function updateInvitationInCloud(
   }
 ): Promise<void> {
   const safeId = sanitizeFirestoreId(invId, 'inv');
+  const parsedExpiryMs = patch.expiresAtIso ? Date.parse(patch.expiresAtIso) : NaN;
+  const expiresAtTimestamp = !Number.isNaN(parsedExpiryMs)
+    ? Timestamp.fromMillis(parsedExpiryMs)
+    : undefined;
   try {
     await updateDoc(
       doc(db, 'invitations', safeId),
@@ -1041,6 +1054,7 @@ export async function updateInvitationInCloud(
         status: patch.status,
         expiresAt: patch.expiresAt ? clampString(patch.expiresAt, 64) : undefined,
         expiresAtIso: patch.expiresAtIso ? clampString(patch.expiresAtIso, 64) : undefined,
+        expiresAtTimestamp,
         updatedAt: serverTimestamp(),
       })
     );
@@ -1142,7 +1156,11 @@ export async function acceptTeacherInvitationAtomically(params: {
       updatedAt: serverTimestamp(),
     });
 
-    // 2. Create /teachers/{uid} with ACTIVE status
+    // 2. Create /teachers/{uid} with ACTIVE status and exact invited permissions
+    const cleanPermissions =
+      invitation.permissions && invitation.permissions.length > 0
+        ? invitation.permissions.slice(0, 12)
+        : DEFAULT_TEACHER_PERMISSIONS;
     batch.set(
       doc(db, 'teachers', uid),
       compactObject({
@@ -1154,6 +1172,7 @@ export async function acceptTeacherInvitationAtomically(params: {
         institution: cleanInstitution,
         titleOrRank: 'Docente Convidado e Homologado',
         specialties: cleanSpecialties,
+        permissions: cleanPermissions,
         nuitOrStaffId: staffId ? clampString(staffId, 40) : undefined,
         status: 'ACTIVE',
         invitedBy: clampString(invitation.invitedByAdminEmail, 160),

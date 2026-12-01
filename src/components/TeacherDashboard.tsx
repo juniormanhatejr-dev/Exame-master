@@ -16,6 +16,7 @@ import {
   DEFAULT_TEACHER_PERMISSIONS,
   hasPermission,
   normalizeTeacherStatus,
+  sanitizeSafeUrl,
 } from '../services/rbac';
 import { 
   BookOpen, 
@@ -1680,10 +1681,10 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                   </div>
 
                   <div className="flex items-center space-x-2 shrink-0">
-                    {exam.fileMeta?.url && (
+                    {sanitizeSafeUrl(exam.fileMeta?.url) && (
                       <a
-                        href={exam.fileMeta.url}
-                        download={exam.fileMeta.name}
+                        href={sanitizeSafeUrl(exam.fileMeta?.url)}
+                        download={exam.fileMeta?.name}
                         rel="noopener noreferrer"
                         className="px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-100 rounded-lg border border-stone-200 transition flex items-center space-x-1"
                       >
@@ -1783,10 +1784,10 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                   </div>
 
                   <div className="flex items-center space-x-2 shrink-0">
-                    {manual.fileMeta?.url && (
+                    {sanitizeSafeUrl(manual.fileMeta?.url) && (
                       <a
-                        href={manual.fileMeta.url}
-                        download={manual.fileMeta.name}
+                        href={sanitizeSafeUrl(manual.fileMeta?.url)}
+                        download={manual.fileMeta?.name}
                         rel="noopener noreferrer"
                         className="px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-100 rounded-lg border border-stone-200 transition flex items-center space-x-1"
                       >

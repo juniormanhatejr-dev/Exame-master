@@ -107,6 +107,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     changeAdminPassword,
     signInWithGoogle,
     isLoggingIn,
+    authError,
+    clearAuthError,
   } = useFirebase();
   const isCloudAdmin = Boolean(firebaseUser && cloudAccount?.role === 'admin');
   const [activeTab, setActiveTab] = useState<'teachers' | 'overview' | 'students' | 'academic' | 'audit' | 'security'>('teachers');
@@ -1864,11 +1866,20 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               </div>
             </div>
 
+            {!isCloudAdmin && authError && (
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                {authError}
+              </div>
+            )}
+
             {!isCloudAdmin && (
               <button
                 type="button"
                 disabled={isLoggingIn}
-                onClick={() => void signInWithGoogle()}
+                onClick={() => {
+                  clearAuthError();
+                  void signInWithGoogle();
+                }}
                 className="w-full py-2.5 bg-emerald-800 hover:bg-emerald-900 text-white rounded-xl text-xs font-bold flex items-center justify-center space-x-2 cursor-pointer"
               >
                 <Cloud className="w-4 h-4" />

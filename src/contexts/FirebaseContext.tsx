@@ -94,7 +94,7 @@ function mapFirebaseAuthError(err: unknown): string {
       return 'O método de autenticação por E-mail/Senha ainda não está activado no Firebase Authentication.';
     case 'auth/popup-closed-by-user':
     case 'auth/cancelled-popup-request':
-      return 'Início de sessão cancelado antes de concluir.';
+      return 'A janela de autenticação Google foi fechada antes de concluir. Tente novamente e mantenha o popup aberto até terminar.';
     case 'auth/popup-blocked':
       return 'O navegador bloqueou a janela de autenticação Google. Permita popups para este site.';
     case 'auth/unauthorized-domain': {
@@ -122,6 +122,7 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [smtpConfigured, setSmtpConfigured] = useState<boolean>(false);
 
   const pendingStudentDraftRef = useRef<Partial<StudentProfile> | null>(null);
+  const googlePopupInFlightRef = useRef<boolean>(false);
 
   const updateAdminSessionState = useCallback((next: AdminSession | null) => {
     adminSessionRef.current = next;
@@ -554,6 +555,10 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, [applyPendingStudentDraftIfNeeded]);
 
   const signInWithGoogle = useCallback(async (): Promise<UserAccount | null> => {
+    if (googlePopupInFlightRef.current) {
+      return null;
+    }
+    googlePopupInFlightRef.current = true;
     setIsLoggingIn(true);
     setAuthError(null);
     try {
@@ -577,6 +582,7 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setCloudAccount(resolved);
       return resolved;
     } catch (err: unknown) {
+      const code = (err as { code?: string })?.code || '';
       const errMsg = err instanceof Error ? err.message : '';
       if (errMsg === 'ADMIN_PORTAL_REQUIRED') {
         await signOut(auth);
@@ -585,12 +591,16 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setAuthError(
           'Esta conta pertence à administração. Autentique-se primeiro em Acesso administrativo.'
         );
+      } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        // Expected user cancellation — surface UI guidance without triggering error telemetry
+        setAuthError(mapFirebaseAuthError(err));
       } else {
         setAuthError(mapFirebaseAuthError(err));
+        console.warn('Firebase Google Sign-In failed:', code || errMsg);
       }
-      console.error('Firebase Google Sign-In error:', err);
       return null;
     } finally {
+      googlePopupInFlightRef.current = false;
       setIsLoggingIn(false);
     }
   }, []);

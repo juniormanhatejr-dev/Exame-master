@@ -236,12 +236,11 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
         });
-        const isJson = (res.headers.get('content-type') || '').includes('application/json');
-        if (!isJson) {
+        const contentType = res.headers.get('content-type') || '';
+        if (!contentType.includes('application/json')) {
           return {
             ok: false,
-            error:
-              'O servidor de autenticação administrativa (/api/admin/login) não respondeu em JSON. Certifique-se de que as rotas /api estão activas neste deploy.',
+            error: `O servidor (/api/admin/login) respondeu HTTP ${res.status} (${contentType || 'sem tipo'}) em vez de JSON.`,
           };
         }
         const data = await res.json();
@@ -282,12 +281,11 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
         });
-        const isJson = (res.headers.get('content-type') || '').includes('application/json');
-        if (!isJson) {
+        const contentType = res.headers.get('content-type') || '';
+        if (!contentType.includes('application/json')) {
           return {
             ok: false,
-            error:
-              'O servidor de autenticação administrativa (/api/admin/bootstrap) não respondeu em JSON. Certifique-se de que as rotas /api estão activas neste deploy.',
+            error: `O servidor (/api/admin/bootstrap) respondeu HTTP ${res.status} (${contentType || 'sem tipo'}) em vez de JSON.`,
           };
         }
         const data = await res.json();

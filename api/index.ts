@@ -1,10 +1,10 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { createApp } from '../server';
+import { createAdminApiHandler } from './_lib/adminAuth.js';
 
-const app = createApp({ enableVite: false });
+const { handleApiRequest } = createAdminApiHandler();
 
-export default function handler(
-  req: IncomingMessage & { url?: string },
+export default async function handler(
+  req: IncomingMessage & { url?: string; body?: unknown },
   res: ServerResponse
 ) {
   if (req.url && req.url.startsWith('/api/index')) {
@@ -16,5 +16,18 @@ export default function handler(
       req.url = `/api/${subPath}${qs ? `?${qs}` : ''}`;
     }
   }
-  return app(req as Parameters<typeof app>[0], res as Parameters<typeof app>[1]);
+  try {
+    const handled = await handleApiRequest(req, res);
+    if (!handled && !res.headersSent) {
+      res.statusCode = 404;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ error: 'Rota API não encontrada.' }));
+    }
+  } catch (err) {
+    if (!res.headersSent) {
+      res.statusCode = err instanceof Error && err.message === 'PAYLOAD_TOO_LARGE' ? 413 : 500;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ error: 'Erro interno no servidor de autenticação.' }));
+    }
+  }
 }
